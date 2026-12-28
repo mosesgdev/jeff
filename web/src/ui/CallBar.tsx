@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import { shell } from "../lib/api.ts";
 import { clearShareNote, inCall, liveStreams, stopLive, toggleMute, toggleShare, useLive, type LiveState } from "../lib/gptlive.ts";
+import { callOrder } from "../lib/phone.ts";
 import { VoiceBeam, type VoiceBeamMotion } from "../vendor/voice-glow/index.js";
 import { Icon, useMedia } from "./ui.tsx";
 
@@ -202,6 +203,16 @@ export function CallBar({ onOpen }: { onOpen: (session: string) => void }) {
   const s = useLive();
   // The bar is the only way to hang up: should the app's page ever go away under it (a crash), the call ends with it.
   useEffect(() => stopLive, []);
+  // The Mac app: without a call the shell hears so (and that this page listens); with one, Call below says how it stands.
+  useEffect(() => {
+    if (!s) void shell()?.call?.(null);
+  }, [!s]);
+  useEffect(() => {
+    if (!shell()?.call) return;
+    const f = (e: Event) => callOrder(String((e as CustomEvent).detail));
+    window.addEventListener("jeff-call", f);
+    return () => window.removeEventListener("jeff-call", f);
+  }, []);
   return s && <Call s={s} onOpen={onOpen} />;
 }
 
@@ -227,6 +238,8 @@ function Call({ s, onOpen }: { s: LiveState; onOpen: (session: string) => void }
   }, [full]);
   const label = liveLabel(s, speaking);
   const sharing = s.share === "on";
+  // The Mac app's floating panel shows the same (app/callpanel.cjs).
+  useEffect(() => void shell()?.call?.({ on: !over, error: s.phase === "error", label, viz: state, muted, share: s.share }), [over, s.phase, label, state, muted, s.share]);
   if (full) {
     const root = document.querySelector(".rd-root");
     const view = (

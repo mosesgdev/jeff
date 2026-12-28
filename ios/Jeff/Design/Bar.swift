@@ -295,17 +295,7 @@ struct PlusMenu: View {
       .accessibilityElement(children: .combine)
       row("Neuer Voice Chat", icon: "waveform") {
         nav.closeMenus()
-        let talk = NewTalk(target: t)
-        let context = talk.context(store)
-        #if DEBUG
-        // Debug builds only, `JeffLiveDry YES`: the call's screen with made-up audio instead of a real GPT Live session;
-        // the log says where the conversation would start.
-        if UserDefaults.standard.bool(forKey: "JeffLiveDry") {
-          print("[JeffLiveDry] \(context) · area \(t.area ?? "-") project \(t.project ?? "-")")
-          live.demo("listen-low"); return
-        }
-        #endif
-        Task { await live.start(context: context) { text, still in try await talk.ask(text, still: still, store: store) } }
+        live.talk(t, store)
       }
       row("Neue Session", icon: "square.and.pencil") { nav.newSession() }
     }

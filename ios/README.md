@@ -66,7 +66,8 @@ In the Simulator the app reaches mini1 through the MacBook's tunnel (`http://127
   `Core/GPTLive.swift` sends a WebRTC offer to `/api/voice/live` (the OpenAI key stays on mini1), hands
   every delegation to Jeff's chat session and says his answer; `Views/LiveCall.swift` is the fullscreen
   view (the voice glow: VoiceGlowKit by Jakub Antalik, MIT, vendored in `Packages/VoiceGlowKit` without its mic meter and fed from WebRTC's audio levels; see `THIRD_PARTY_NOTICES.md`; states, transcript, Stumm, Auflegen). WebRTC comes from the
-  Swift package `stasel/WebRTC`. The camera button shares the camera (`Core/LiveCamera.swift`, off at every start and in the
+  Swift package `stasel/WebRTC`. The App Intent "Jeff anrufen" (`CallJeffIntent`: Siri, Kurzbefehle, Action button) starts one
+  at once in a conversation of its own without a Bereich; a running call goes on (tests: `CallJeffTests`). The camera button shares the camera (`Core/LiveCamera.swift`, off at every start and in the
   background; the Simulator has none). The call goes on with the screen locked or another app in front (background mode `audio`).
   Outside the app the call shows as a Live Activity (`Core/LiveActivityController.swift`, widget extension
   `JeffLiveActivity/`, shared types in `Shared/`): Dynamic Island compact/minimal/expanded and the lock screen, with the

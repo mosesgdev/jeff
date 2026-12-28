@@ -197,6 +197,34 @@ final class Chat {
   }
 }
 
+/// "Jeff anrufen" (Siri, Kurzbefehle, the Action button): the wish waits here until a window is in front, also on a cold
+/// start (JeffApp.swift RootView takes it).
+@MainActor @Observable final class CallOrder {
+  static let shared = CallOrder()
+  private(set) var wanted = false
+  func call() { wanted = true }
+  /// Once per wish, also with two iPad windows open.
+  func take() -> Bool { defer { wanted = false }; return wanted }
+}
+
+extension GPTLive {
+  /// A call in a new conversation of its own.
+  func talk(_ target: NewTarget, _ store: Store) {
+    let talk = NewTalk(target: target)
+    let context = talk.context(store)
+    #if DEBUG
+    // Debug builds only, `JeffLiveDry YES`: the call's screen with made-up audio instead of a real GPT Live session;
+    // the log says where the conversation would start.
+    if UserDefaults.standard.bool(forKey: "JeffLiveDry") {
+      print("[JeffLiveDry] \(inCall ? "läuft schon" : context) · area \(target.area ?? "-") project \(target.project ?? "-")")
+      if !inCall { demo("listen-low") }
+      return
+    }
+    #endif
+    Task { await start(context: context) { text, still in try await talk.ask(text, still: still, store: store) } }
+  }
+}
+
 /// "Neuer Voice Chat" (the plus menu): GPT Live in a new conversation of its own, in the chosen Bereich or project
 /// (Jeff without a Bereich under "Alle"), never in Jeff's main chat (which stays remembered). The session is only
 /// made with the first words handed to Jeff, so a call ended at once leaves nothing behind; afterwards it stands in

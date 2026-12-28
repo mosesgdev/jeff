@@ -82,4 +82,47 @@ final class UsageTests: XCTestCase {
       XCTAssertEqual(opened, want)
     }
   }
+
+  /// Jeff's window answers with the call's state; one that is not there is started once and asked again with the same id.
+  @MainActor func testCallLinkAsksUntilJeffAnswers() async {
+    let prefix = "dev.mosesgdev.jeff.call.test-\(UUID().uuidString)"
+    let c = DistributedNotificationCenter.default()
+    var launched = 0, states: [Bool] = [], said: [String] = []
+    let link = CallLink(prefix: prefix, every: .milliseconds(80), changed: { states.append($0) }, say: { said.append($0) }, launch: { launched += 1; return true })
+    defer { link.stop() }
+    let twice = expectation(description: "asked again")
+    var ids: [String] = []
+    let o = c.addObserver(forName: .init("\(prefix).request"), object: nil, queue: .main) { n in
+      let what = n.userInfo?["do"] as? String, id = n.userInfo?["id"] as? String ?? ""
+      MainActor.assumeIsolated {
+        guard what == "start" else { return }
+        ids.append(id)
+        guard ids.count == 2 else { return }
+        c.postNotificationName(.init("\(prefix).state"), object: nil, userInfo: ["id": id, "on": true], deliverImmediately: true)
+        twice.fulfill()
+      }
+    }
+    defer { c.removeObserver(o) }
+    link.ask(.start)
+    await fulfillment(of: [twice], timeout: 5)
+    for _ in 0..<50 where !link.calling { try? await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(link.calling)
+    XCTAssertEqual(Set(ids).count, 1)
+    XCTAssertEqual(launched, 1)
+    XCTAssertEqual(states, [true])
+    XCTAssertEqual(said, [])
+  }
+
+  /// ⌃⌥J is no other shortcut of the launcher; the command hangs up while a call runs.
+  @MainActor func testCallCommandAndShortcut() {
+    let all: [KeyShortcut] = [.launcher, .switcher, .clipboard, .textActions, .colorPicker, .call]
+    XCTAssertEqual(Set(all).count, all.count)
+    XCTAssertEqual(KeyShortcut.call.label, "⌃⌥J")
+    XCTAssertFalse(KeyShortcut.call.systemReserved)
+    var d = Ranking.Data()
+    XCTAssertEqual(Ranking.hits("anrufen", d).first?.title, "Jeff anrufen")
+    d.calling = true
+    XCTAssertEqual(Ranking.hits("auflegen", d).first?.title, "Auflegen")
+    XCTAssertEqual(Ranking.hits("auflegen", d).first?.target, .command(.call))
+  }
 }

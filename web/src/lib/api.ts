@@ -45,6 +45,9 @@ export type ShellApi = {
   /** macOS refuses Jeff the screen recording (sharing in GPT Live), and where to allow it. Missing in older app builds. */
   screenBlocked?(): Promise<boolean>;
   screenSettings?(): Promise<void>;
+  /** The phone with Jeff (lib/phone.ts): how the call stands, for the floating panel and the launcher (null = no call).
+   *  Their buttons come back as "jeff-call" events. Missing in older app builds. */
+  call?(s: { on: boolean; error: boolean; label: string; viz: string; muted: boolean; share: string } | null): Promise<void>;
   onKey(fn: (k: string) => void): () => void;
   /** A jeff:// link (the Mac launcher, mac/) asks the main window to show a view (index.tsx View). Missing in older app builds. */
   onOpen?(fn: (view: string) => void): () => void;

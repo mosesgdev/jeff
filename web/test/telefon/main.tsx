@@ -2,6 +2,7 @@
 // (ui/index.tsx) on a stand-in server with made-up data, the call on livecall/fake.ts. `window.posts` = every write,
 // `window.rpcs` = every call to Hermes' gateway. What has no answer here is a 404, as for a server without that part.
 import { createRoot } from "react-dom/client";
+import { fakeLive } from "../livecall/fake.ts";
 
 const W = window as any;
 const posts: { path: string; body: any }[] = (W.posts = []);
@@ -53,6 +54,7 @@ const GET: Record<string, () => unknown> = {
   "/api/buzz/demo/channel/ch-allgemein": () => ({ channel: chan, messages: [{ id: "m1", ch: chan.id, pubkey: "a", from: "Mara", bot: false, mine: false, jeff: false, replies: 0, at: Math.floor(T / 1000) - 600, text: "Geheimer Buzz-Inhalt", root: null, mentions: [], reactions: {} }], newFrom: null, total: 1, pins: null, threads: [] }),
 };
 const answer = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } });
+if (new URLSearchParams(location.search).has("fake")) fakeLive({ answer: "video" }); // app/test/call.e2e.cjs has no init script
 const before = window.fetch; // livecall/fake.ts answers /api/voice/live
 window.fetch = async (input: any, init?: RequestInit) => {
   const u = new URL(String(input?.url ?? input), location.href);

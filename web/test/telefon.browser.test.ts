@@ -196,6 +196,21 @@ test("hung up while the microphone is still asked for: it does not stay open", a
   await p.close();
 });
 
+test("no address starts a call: a link into Jeff may come from any web page", async () => {
+  for (const q of ["#anrufen", "#call", "#jeff-call", "#jeff|call", "?call=start#jeff", "?jeff-call=start#heute"]) {
+    const p = await browser.newPage();
+    await p.addInitScript(fakeLive, { answer: "video" });
+    await p.addInitScript(() => sessionStorage.setItem("jeff.live.start", "1")); // the old way in from Heute is gone too
+    await p.goto(url + q);
+    await p.waitForSelector("header.tb");
+    await p.evaluate(() => window.postMessage({ type: "jeff-call", detail: "start" }, "*"));
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator(BAR).count(), 0, q);
+    assert.equal((await posts(p, "/api/voice/live")).length, 0, q);
+    await p.close();
+  }
+});
+
 test("a deploy during the call reloads the page only after hanging up", async () => {
   const p = await open("heute");
   await start(p);
