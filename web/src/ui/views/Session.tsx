@@ -27,6 +27,7 @@ import { AgentTurn, SteerTag } from "./chat/Turn.tsx";
 import { StatusPill } from "./chat/StatusPill.tsx";
 import "./chat/chat.css";
 import { harnessLabel, isT3, sessionMenu, sessionProjectItems } from "./Bereich.tsx";
+import { AreaAsk, areaItems } from "./AreaAsk.tsx";
 import { choicesIn, withoutChoices, type TextAsk } from "../../lib/choices.ts";
 import { unqueueT3, answerKey, answersFor, answerSecretT3, approveT3, respondT3, useT3Session, useT3Work, type SecretVault, type T3Question, type T3Secret } from "../../lib/t3.ts";
 import { useSessionAgents } from "../../lib/context.ts";
@@ -685,13 +686,16 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
 
   // The head's project (only while "Automatisch" chose it) and its overflow menu.
   const autoProject = s?.projectAuto && s.project ? (projects?.projects.find((p) => p.id === s.project)?.name ?? s.project) : null;
-  const projectItems = () => (s ? sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault }) : []);
+  // Jeff chose the Bereich too (server/projects/triage.ts): the same button says both, its menu changes both.
+  const autoArea = s?.areaAuto && s.area ? areas.find((a) => a.id === s.area) : undefined;
+  const autoPlace = [autoArea?.name, autoProject].filter(Boolean).join(" · ");
+  const projectItems = () => (s ? [...(autoArea ? areaItems(s, areas) : []), ...sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault })] : []);
   const count = (n: number, one: string, many: string) => (n ? [n === 1 ? one : `${n} ${many}`] : []);
-  const moreNames = [...count(linkHint ? 1 : 0, "Link im Browser", ""), ...count(servers.length, "Server läuft", "Server laufen"), ...count(waiters.length, "Wächter wartet", "Wächter warten"), ...(autoProject ? [`Projekt ${autoProject}`] : [])];
+  const moreNames = [...count(linkHint ? 1 : 0, "Link im Browser", ""), ...count(servers.length, "Server läuft", "Server laufen"), ...count(waiters.length, "Wächter wartet", "Wächter warten"), ...(autoArea ? [autoPlace] : autoProject ? [`Projekt ${autoProject}`] : [])];
   const moreItems = (): CtxItem[] => [
     ...(linkHint ? [{ label: "Link im Browser zeigen", icon: "web" as const, kbd: SECTION_KEYS.browser, run: () => panes.open("browser") }] : []),
     ...(s && servers.length + waiters.length ? [{ heading: "Läuft im Hintergrund" }, ...servers.map((w) => ({ label: `Server ${serverWhat(w)} stoppen`, icon: "stop" as const, run: () => void stopServer(s.id, w) })), ...waiters.map((w) => ({ label: waiters.length > 1 ? `Wächter stoppen · ${w.label}` : "Wächter stoppen", icon: "stop" as const, run: () => void stopWaiter(s.id, w) }))] : []),
-    ...(autoProject ? [{ sep: true as const }, ...projectItems()] : []),
+    ...(autoPlace ? [{ sep: true as const }, ...projectItems()] : []),
   ];
 
   // A link waits in the Browser section (nothing opened by itself): one click shows it. In the session's own head and in
@@ -738,10 +742,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         {s && <State s={{ ...s, state: phase }} compact />}
         {/* "Automatisch" chose the project (server/projects/auto.ts): its name, quietly marked, until Alex changes it;
             a click opens the same project choice as the session's menu. */}
-        {s && autoProject && (
-          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, projectItems(), true)} aria-label={`Projekt ${autoProject}, automatisch zugeordnet. Ändern`} data-tip={`${autoProject} · automatisch zugeordnet · ändern`}>
-            <Icon name="folder" size={12} />
-            <span className="rd-tr">{autoProject}</span>
+        {s && autoPlace && (
+          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, projectItems(), true)} aria-label={`${autoArea ? "" : "Projekt "}${autoPlace}, automatisch zugeordnet. Ändern`} data-tip={`${autoPlace} · automatisch zugeordnet · ändern`}>
+            <Icon name={autoArea ? "spark" : "folder"} size={12} />
+            <span className="rd-tr">{autoPlace}</span>
             <span className="rd-pauto-w">automatisch</span>
           </button>
         )}
@@ -888,6 +892,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             />
             {jump.value && <IconButton icon="down" className={cx("rd-jump", jump.out && "out")} inert={jump.out} label="Zur neuesten Nachricht" round onClick={() => { setAway(false); scroller.current?.toEnd(true); }} />}
           </div>
+          {s && !peek && !btw && !coord && <AreaAsk s={s} areas={areas} />}
           <input ref={file} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
           {peek ? (
             <div className="rd-peek-foot">

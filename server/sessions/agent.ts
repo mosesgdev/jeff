@@ -174,7 +174,7 @@ async function relay(caller: string, id: string, raw: unknown) {
   const target = sessionList().find((x) => x.id === id);
   if (!target && askBy(id)) findSession(id); // says that it is no session yet
   if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (jeff_sessions mit query).`);
-  if (target.archived) throw new HttpError(409, `Session „${target.title}“ ist archiviert; keine Nachricht möglich.`);
+  if (target.archived && !target.autoHidden) throw new HttpError(409, `Session „${target.title}“ ist archiviert; keine Nachricht möglich.`);
   if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
   const { s, h } = byId(id);
   await h.send(s.native, relayText(sessionList().find((x) => x.id === caller)?.title, text), s.area);
@@ -242,7 +242,8 @@ export function agentRoutes() {
     const asks = q && !project && !state && !archived ? findAsks(q).filter((c) => !area || c.area === area) : [];
     const opened = new Set(asks.map((c) => sessionKey("hermes", c.chat)));
     const list = sessionList()
-      .filter((s) => (archived ? !!s.archived : !s.archived) && !s.side && s.id !== caller && (hit(s) || opened.has(s.id)))
+      // A throwaway question put away by its age is still found by a search (server/sessions/index.ts hideThrowaways).
+      .filter((s) => (archived ? !!s.archived : !s.archived || (!!q && !!s.autoHidden)) && !s.side && s.id !== caller && (hit(s) || opened.has(s.id)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, Math.min(100, Number(req.query.get("limit") ?? 40) || 40));
     const ids = new Set(sessionList().map((s) => s.id));

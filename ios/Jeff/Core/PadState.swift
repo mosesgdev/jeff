@@ -247,7 +247,8 @@ enum PadList {
     let known = Dictionary(projects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     let coordinates = { (s: Session) in s.coordinator.flatMap { known[$0] }?.coordinated == true }
     var by: [String: Group] = [:]
-    for s in sessions where s.archived != true && s.area.flatMap({ areas.contains($0) ? $0 : nil }) == area && !coordinates(s) {
+    // The search also finds a throwaway question that was put away (server/sessions hideThrowaways).
+    for s in sessions where (s.archived != true || (!q.isEmpty && s.autoHidden == true)) && s.area.flatMap({ areas.contains($0) ? $0 : nil }) == area && !coordinates(s) {
       if q.isEmpty {
         if s.branch != true, let p = s.parent.flatMap({ index[$0] }), !coordinates(p), p.archived != true, s.side == true || s.state != .waiting { continue }
       } else if s.side == true || s.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) == nil { continue }

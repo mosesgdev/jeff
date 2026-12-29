@@ -669,14 +669,18 @@ struct MessageRow: View {
   }
 }
 
-/// Chips that wrap onto the next line.
+/// Chips that wrap onto the next line; one wider than the row is cut to it.
 struct FlowRow: Layout {
   var spacing: CGFloat = 6
+  private func size(_ v: LayoutSubview, _ w: CGFloat) -> CGSize {
+    let s = v.sizeThatFits(.unspecified)
+    return s.width > w ? v.sizeThatFits(ProposedViewSize(width: w, height: nil)) : s
+  }
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let w = proposal.width ?? .infinity
     var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, maxX: CGFloat = 0
     for v in subviews {
-      let s = v.sizeThatFits(.unspecified)
+      let s = size(v, w)
       if x > 0 && x + s.width > w { x = 0; y += line + spacing; line = 0 }
       x += s.width + spacing; line = max(line, s.height); maxX = max(maxX, x - spacing)
     }
@@ -685,7 +689,7 @@ struct FlowRow: Layout {
   func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     var x = b.minX, y = b.minY, line: CGFloat = 0
     for v in subviews {
-      let s = v.sizeThatFits(.unspecified)
+      let s = size(v, b.width)
       if x > b.minX && x + s.width > b.maxX { x = b.minX; y += line + spacing; line = 0 }
       v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
       x += s.width + spacing; line = max(line, s.height)

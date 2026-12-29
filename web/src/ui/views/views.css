@@ -4716,6 +4716,34 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pauto-w::before {
   content: "· ";
 }
+/* Where a session belongs, when Jeff cannot tell (views/AreaAsk.tsx): one quiet row on the composer's lane. The chips are
+   28px with 40px to hit; 12px between wrapped lines keeps those areas apart. */
+.rd .rd-aask {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--gap);
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--s15) 0 var(--s3);
+  animation: rd-spill-in var(--d1) var(--ease-out);
+}
+.rd .rd-aask-q {
+  font-size: var(--t-meta);
+  color: var(--ink2);
+  margin-right: var(--s1);
+}
+.rd .rd-aask .rd-chip {
+  height: var(--h-sm);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.rd .rd-aask .rd-chip::before {
+  inset: calc(-1 * var(--s15)) calc(-1 * var(--s1));
+}
 /* what Alex just sent, at once, while the new session starts (and "Automatisch" picks its project) */
 .rd .rd-sending {
   display: flex;

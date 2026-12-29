@@ -258,6 +258,11 @@ struct SessionView: View {
   @State private var looked = false
   @State private var adding = false
   @State private var newName = ""
+  /// Which of the two chats this screen shows, decided when it opens: a Bereich that Jeff or Alex sets meanwhile never
+  /// swaps the chat under the words being typed.
+  private struct Kept { let id: String; let jeff: Bool }
+  @State private var jeffs: Kept?
+  private func asJeff(_ s: Session) -> Bool { if let jeffs, jeffs.id == s.id { return jeffs.jeff }; return s.area == nil && !s.isT3 }
 
   var body: some View {
     // One rule for every way in: a Jeff session without a Bereich is Jeff's chat (live Jeff in the head, the
@@ -265,16 +270,18 @@ struct SessionView: View {
     if let s = store.sessions.first(where: { $0.id == id }), s.isSide, let p = s.parent, store.sessions.contains(where: { $0.id == p }) {
       // A side question is never a screen of its own: its session, with the side question in the sheet.
       SessionView(id: p, openBtw: s.id)
-    } else if let s = store.sessions.first(where: { $0.id == id }), s.area == nil, !s.isT3 {
+    } else if let s = store.sessions.first(where: { $0.id == id }), asJeff(s) {
       JeffChatView(open: s.id)
+        .onAppear { jeffs = Kept(id: s.id, jeff: true) }
         .btwSheet(btw, parent: s) { _ in }
         .onAppear { if let openBtw { btw.open = openBtw } }
         .onAppear { PushRouter.shared.opened(s.id); Push.presence(need: store.count) }
         .onDisappear { if PushRouter.shared.closed(s.id) { Push.presence(need: store.count) } }
     } else if let s = store.sessions.first(where: { $0.id == id }) {
       content(s)
+        .onAppear { jeffs = Kept(id: s.id, jeff: false) }
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s, onPill: s.projectAuto == true && s.project != nil ? { actions = true } : nil) {
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s, onPill: s.placedByJeff ? { actions = true } : nil) {
             HStack(spacing: T.gap) {
               let kids = s.kids(in: store.sessions)
               if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
@@ -290,8 +297,8 @@ struct SessionView: View {
         .navigationDestination(item: $openKid) { SessionView(id: $0) }
         .buzzChat()
         .sheet(isPresented: $actions) {
-          let p = projectActions(s)
-          ActionSheet(title: s.harnessLabel, tiles: tiles(s), groups: [p], groupTitles: [p.isEmpty ? nil : "Projekt"])
+          let g = [("Projekt", projectActions(s)), ("Bereich", SheetAction.areas(s, store) { f in run(f) })].filter { !$0.1.isEmpty }
+          ActionSheet(title: s.harnessLabel, tiles: tiles(s), groups: g.map(\.1), groupTitles: g.map(\.0))
         }
         .task(id: s.area) { if let a = s.area { await store.loadProjects(a) } }
         .btwSheet(btw, parent: s) { q in NotificationCenter.default.post(name: .jeffBtwTake, object: [s.id, q]) }
@@ -340,20 +347,15 @@ struct SessionView: View {
 
   /// "Bereich · Projekt" under the title.
   private func subtitle(_ s: Session) -> String {
-    let place = store.area(s.area)?.label ?? (s.isT3 ? "T3 Code" : "Jeff")
-    // "Automatisch" chose the project: quietly marked until Alex changes it (a tap on the pill opens the choice).
-    let project = store.project(s.area, s.project).map { s.projectAuto == true ? "\($0.name) · automatisch" : $0.name }
-    return [place, project].compactMap { $0 }.joined(separator: " · ")
+    // Chosen by Jeff: quietly marked until Alex changes it (a tap on the pill opens the choice).
+    store.place(s) ?? (s.isT3 ? "T3 Code" : "Jeff")
   }
 
   /// The session's project in the ••• sheet (as on the web's session menu): the open projects, "Ohne Projekt",
   /// "Neues Projekt …"; shown once the Bereich has a vault folder, also with 0 projects.
   private func projectActions(_ s: Session) -> [SheetAction] {
     guard let a = s.area, let pj = store.projects[a], pj.vault != nil || !pj.projects.isEmpty else { return [] }
-    var out = pj.pickable(s.project).map { p in
-      SheetAction(icon: s.project == p.id ? "checkmark" : "folder", label: p.closed != nil ? "\(p.name) · abgeschlossen" : p.name) { run { try await store.setProject(s, p.id) } }
-    }
-    out.append(SheetAction(icon: s.project == nil ? "checkmark" : "tray", label: "Ohne Projekt") { run { try await store.setProject(s, nil) } })
+    var out = SheetAction.projects(s, store) { f in run(f) }
     if pj.vault != nil {
       out.append(SheetAction(icon: "plus", label: "Neues Projekt …") {
         newName = ""
@@ -386,6 +388,7 @@ struct SessionView: View {
       }
       .chatFoot {
         PillStrip(input: .hermes(s, store: store, busy: busy), openSession: { openKid = $0 })
+        AreaAskRow(session: s)
         // One menu: Jeff's own /btw and /branch, then Hermes' commands of the session's profile.
         Composer(text: $text, place: s.id, placeholder: s.state == .waiting && !s.isApproval ? "Antworten" : "Nachricht an Jeff", busy: busy, focus: $typing, files: s.isT3 ? nil : $files, commands: SlashCommand.session + (store.commands[s.profile ?? "default"] ?? [])) {
           let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

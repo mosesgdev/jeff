@@ -391,6 +391,17 @@ automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, th
 click opens the same project choice as the session menu. iPhone: the same pill and menu entry (sparkles), and the head
 pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• sheet with the project choice.
 
+**Bereich automatisch (Alex, 29 Dec).** Jeff's question stands in one quiet row on the composer's lane, right above it
+(`views/AreaAsk.tsx`, `.rd-aask`): "Wohin gehört das?" in `--ink2`, then chips with the Bereich's swatch ("Bereich ·
+Projekt" when he suggests one) and "Ohne Bereich" last. Chips are 28px with 40px to hit; wrapped lines keep 12px, so the
+areas never touch. A long name is cut, the row never runs over. No card, no colour, no modal: the answer goes on above. The
+same row says "Ausgeblendet, weil hier einen Tag nichts war." with "Wieder zeigen". What Jeff chose himself is the head's
+`.rd-pauto` button with the spark icon and "Bereich · Projekt · automatisch"; its menu offers Bereiche, then projects. When the
+head is tight the spark stays, not a second swatch beside the way back's. iPhone and iPad (`Views/AreaAsk.swift`): the
+question above, 44pt capsules below it, between the pill and the composer; the head's subtitle says where it went, a tap
+opens the ••• sheet with "Projekt" and "Bereich"; "Ausgeblendet" is a group of the same sheet in Jeff's chat. A Bereich
+set while the chat is open never swaps the chat or its half-typed words.
+
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 

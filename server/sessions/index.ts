@@ -41,6 +41,9 @@ import { sideTitle } from "../../web/src/lib/btw.ts";
 import { activeProjectOf, projectBrief, projectOf, type Project } from "../projects/index.ts";
 import { COORD_REMINDER, COORD_VERSION, coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
+import { triage } from "../projects/triage.ts";
+import { isNew, ownKind } from "../../web/src/lib/homeStatus.ts";
+import type { Session as ViewSession } from "../../web/src/lib/sessions.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
 import type { Found } from "../../web/src/lib/answerArtifacts.ts";
 
@@ -130,6 +133,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
     if (!rest.title?.trim() || rankOf(src) < rankOf(s.titleSource)) delete rest.title, delete rest.titleSource;
     else rest.titleSource = src;
   }
+  // A throwaway question put away by its age (hideThrowaways) is back as soon as Alex writes or it works or waits.
+  if (s.autoHidden && !("archived" in rest) && (rest.wrote || rest.state === "running" || rest.state === "waiting")) (rest.archived = false), (rest.autoHidden = undefined);
   const before = s.state;
   const movedBefore = s.fallback?.at;
   const now = Date.now();
@@ -781,6 +786,7 @@ export function startSessions() {
       // Not read again while closed, and older counts took in Hermes' compaction rows: count afresh when he writes.
       if (s.closedAt) delete s.usersAt;
       if (s.preview) s.preview = cleanLine(s.preview);
+      delete s.areaPending; // its answer went with the old process: "Ohne Bereich"
     }
   });
   const hermes = new HermesHarness();
@@ -795,6 +801,7 @@ export function startSessions() {
     for (const s of Object.values(file.value.sessions)) if (!s.archived && /^hermes-session$/i.test(s.title.trim())) void fillTitle(s.id);
   }, 8_000).unref?.();
   setInterval(() => void reconcileSessions(), 60_000).unref?.();
+  setInterval(() => hideThrowaways(), 10 * 60_000).unref?.();
   setInterval(() => {
     try {
       pollWorkers();
@@ -829,11 +836,17 @@ export const sessionList = () =>
     .map((s) => (s.harness === "hermes" && !s.profile ? { ...s, profile: profileOf(s.native) } : s))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
-/** Another Bereich (null = Jeff's own list). A project belongs to one Bereich, so the session leaves it. */
-export function moveSession(id: string, area: string | null) {
+/** Alex (or an agent on his word) decided where a session belongs: Jeff's own sorting (triageLater) is over for it. */
+const SORTED = { areaPending: undefined, areaAuto: undefined, areaAsk: undefined, throwaway: undefined };
+
+/** Another Bereich (null = Jeff's own list). A project belongs to one Bereich, so the session leaves it; `project`
+ *  puts it into one of the new Bereich in the same step (a suggestion Alex took). */
+export function moveSession(id: string, area: string | null, project?: string | null) {
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
-  update(s.harness, s.native, area === s.area ? { area, autoPending: false } : { area, project: null, ctxDue: null, projectAuto: false, autoPending: false });
+  if (project && !projectOf(area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
+  if (project) update(s.harness, s.native, { ...SORTED, area, project, ...(project === s.project && area === s.area ? {} : { ctxDue: project }), projectAuto: false, autoPending: false });
+  else update(s.harness, s.native, area === s.area ? { ...SORTED, area, autoPending: false } : { ...SORTED, area, project: null, ctxDue: null, projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -842,7 +855,7 @@ export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
-  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), projectAuto: false, autoPending: false });
+  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), ...SORTED, projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -921,6 +934,9 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   // "Automatisch" (only from a Bereich's start composer, only a plain first message; Alex, 22 Dec): the session starts
   // at once; the small model picks one of the open projects afterwards, in the background (autoLater).
   const auto = !!(req.autoProject && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
+  // The same on Jeff's page, without a Bereich (Alex, 29 Dec): Jeff sorts it afterwards (triageLater). Hermes only: a T3
+  // session's Bereich is its repository, which Alex picks.
+  const sort = !!(req.autoProject && !req.area && harness.id === "hermes" && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
   // The project's context, once, with the first message (a slash command first: with the next real one).
   let brief: string | null = null;
   try {
@@ -939,10 +955,11 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(sort ? { areaPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
   if (first || req.coordinator) file.flush();
   publish({ t: "session.changed", session: file.value.sessions[id] });
   if (auto) void autoLater(id, req.area!, req.prompt);
+  if (sort) void triageLater(id, req.prompt);
   // A placeholder title (the prompt's first words): Hermes names its own sessions (server/sessions/hermes.ts);
   // any other harness gets a short one from Hermes' title model, once.
   if (req.titleSource === "derived" && harness.id !== "hermes") void nameSession(id, req.prompt);
@@ -980,6 +997,59 @@ export async function autoLater(id: string, area: string, prompt: string) {
     if (k.parent === id && !k.project && !k.archived && k.area === area) update(k.harness, k.native, { project: p.id, ctxDue: p.id });
   file.flush();
   return r;
+}
+
+/** "Automatisch" on Jeff's page, after the start (Alex, 29 Dec; server/projects/triage.ts): sets the Bereich (and its
+ *  project) when clear, marks a throwaway question, or leaves Alex two or three suggestions. Only while nothing else
+ *  decided meanwhile (`areaPending`). Time limit, error, an answer in another form: it stays under "Ohne Bereich".
+ *
+ *  What a Bereich given afterwards does (checked 29 Dec): with the next message the app's note names it, and a
+ *  project's context goes along once (ctxDue); the terminal, when Alex opens it, starts in its folder; the lists,
+ *  project pages and agents' session lists show it there. The profile, the rights, the running turn and what was
+ *  already said stay as they are, and nothing starts: no T3, no coordinator. Never throws. */
+export async function triageLater(id: string, prompt: string) {
+  const recent = [...new Set(Object.values(file.value.sessions).filter((s) => s.area && !s.parent).sort((a, b) => b.createdAt - a.createdAt).map((s) => s.area!))];
+  const r = await triage(prompt, recent, autoLimit ?? AUTO_LATER_MS);
+  const s = file.value.sessions[id];
+  const t = r.triage;
+  const ok = !!s?.areaPending && !s.archived && !s.area && !s.project;
+  console.log(`[sessions] auto area: ${r.why}${t ? ` ${t.k}${t.k === "klar" ? ` ${t.at.area}${t.at.project ? `/${t.at.project}` : ""}` : ""}` : ""} in ${r.ms} ms${ok ? "" : " (verworfen)"}`);
+  if (!s) return r;
+  const patch: Partial<SessionRecord> = { areaPending: undefined };
+  if (ok && t?.k === "wegwerf") patch.throwaway = true;
+  if (ok && t?.k === "unklar" && t.options.length) patch.areaAsk = t.options.map((o) => {
+    const p = projectOf(o.area, o.project);
+    return p && !p.closed ? { ...o, projectName: p.name } : { area: o.area, project: null };
+  });
+  if (ok && t?.k === "klar") {
+    Object.assign(patch, { area: t.at.area, areaAuto: true });
+    const p = projectOf(t.at.area, t.at.project);
+    if (p && !p.closed) Object.assign(patch, { project: p.id, projectAuto: true, ctxDue: p.id });
+  }
+  update(s.harness, s.native, patch);
+  file.flush();
+  return r;
+}
+
+/** How long a throwaway question stays in the lists after its last activity (Jeff's proposal, not Alex's number). */
+export const THROWAWAY_MS = 86_400_000;
+
+/** Puts throwaway questions away that nobody touched for THROWAWAY_MS: archived (never deleted), so search still finds
+ *  them and "Aus dem Archiv holen" or a new message brings them back. Not while one runs or waits for Alex: a question
+ *  or choices in its last answer, a fresh failure, an answer he has not opened yet, a process or a session under it. */
+export function hideThrowaways(now = Date.now()) {
+  const all = Object.values(file.value.sessions);
+  let n = 0;
+  for (const s of all) {
+    if (!s.throwaway || s.archived || s.area || s.state === "running" || s.state === "waiting" || s.asks || s.workers?.length || s.conversation) continue;
+    const v = s as unknown as ViewSession;
+    if (isNew(v) || ownKind(v, now).k === "need" || all.some((k) => k.parent === s.id && !k.archived)) continue;
+    if (now - Math.max(s.createdAt, s.stateAt ?? 0, s.activeAt ?? 0, s.seenAt ?? 0, s.wrote?.at ?? 0) < THROWAWAY_MS) continue;
+    update(s.harness, s.native, { archived: true, autoHidden: true });
+    n++;
+  }
+  if (n) console.log(`[sessions] ${n} throwaway question(s) put away`);
+  return n;
 }
 
 export { sideTitle } from "../../web/src/lib/btw.ts";
@@ -1080,10 +1150,11 @@ export function reopenSession(id: string) {
   return file.value.sessions[s.id];
 }
 
-/** Archive (true) or bring back (false); T3 mirrors it. Sessions are never deleted by agents. */
+/** Archive (true) or bring back (false); T3 mirrors it. Sessions are never deleted by agents. By hand it stays that
+ *  way: brought back, a throwaway question is not put away again. */
 export function archiveSession(id: string, archived: boolean) {
   const { s } = byId(id);
-  update(s.harness, s.native, { archived });
+  update(s.harness, s.native, { archived, autoHidden: undefined, areaPending: undefined, ...(archived ? { areaAsk: undefined } : { throwaway: undefined }) });
   mirror(s, { type: archived ? "archive" : "unarchive" });
   return file.value.sessions[s.id];
 }
@@ -1212,7 +1283,8 @@ export function sessionRoutes() {
   });
   route("GET", "/api/sessions", (req) => ({ sessions: wantsLite(req.query) ? liteSessions(sessionList()) : sessionList(), harnesses: [...harnesses.values()].map((h) => ({ id: h.id, online: h.online() })) }));
 
-  /** `project: "@auto"`: "Automatisch" in a Bereich's start composer (server/projects/auto.ts). */
+  /** `project: "@auto"`: "Automatisch" in a Bereich's start composer (server/projects/auto.ts); without a Bereich, on
+   *  Jeff's page, the Bereich too (server/projects/triage.ts). */
   const AUTO = AUTO_PROJECT;
   route("POST", "/api/sessions/start", async (req) => {
     const b = await req.body();
@@ -1292,7 +1364,7 @@ export function sessionRoutes() {
   route("POST", "/api/sessions/:id/move", async (req) => {
     const { s } = byId(req.params.id);
     const b = await req.body();
-    return moveSession(s.id, typeof b.area === "string" && b.area ? b.area : null);
+    return moveSession(s.id, typeof b.area === "string" && b.area ? b.area : null, typeof b.project === "string" && b.project ? b.project : null);
   });
 
   /** The session's project in its Bereich (null = "Ohne Projekt"). */

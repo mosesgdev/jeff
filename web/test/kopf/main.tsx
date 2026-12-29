@@ -4,7 +4,8 @@
 //   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
 //   &need=3 (that many wait in the list: the number on "Liste zeigen")
 //   &btw=1 (a side question beside the session, its tab in the Nebenbereich)  &long=1 (transcripts taller than the window)
-//   window.show(id): Alex goes to another session
+//   &ask=1 (Jeff's page: where does it belong?)  &area=auto (Jeff chose Bereich and project)  &hidden=1 (put away)
+//   window.posts: what was sent to the server  window.show(id): Alex goes to another session
 //   &v=koordinator | meeting (the other two heads that share the row)  &v=leiste (the shared bar alone, three extra parts)
 // "Link im Browser" shows after a click on the answer's link and stays (its 6 s are not counted here).
 import { createRoot } from "react-dom/client";
@@ -35,7 +36,7 @@ try {
 } catch {}
 
 const area = { id: "app", label: "Muster App", configLabel: "Muster App", color: "#56677f", logo: null, customLogo: false, buzz: null, repo: "muster-app" };
-const areas = areaLooks({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff", avatar: "/brand/jeff.png" }, areas: [area] } as unknown as JeffConfig);
+const areas = areaLooks({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff", avatar: "/brand/jeff.png" }, areas: [area, ...(q.has("ask") || q.has("area") ? [{ ...area, id: "firma", label: "Musterfirma", configLabel: "Musterfirma", color: "#8a5a44" }, { ...area, id: "privat", label: "Privat", configLabel: "Privat", color: "#4c7a5a" }] : [])] } as unknown as JeffConfig);
 const projects = [{ id: "fein", area: "app", name: "Fehler & Feinschliff im ganzen Programm", path: "muster/projekte/app/fein", aliases: [], people: [], updated: NOW, closed: null, goal: null, coordinator: V === "koordinator" }] as unknown as Project[];
 const workers = [
   ...Array.from({ length: Number(q.get("srv") ?? 0) }, (_, i) => ({ id: `srv${i}`, label: `pnpm dev --port 448${i}`, startedAt: NOW - 600_000, server: true, port: 4480 + i })),
@@ -49,6 +50,10 @@ const S = ses({
   title: q.get("title") === "kurz" ? "Test" : "Fix broken feature im Kopf der Session, der neben dem Browser steht",
   state: q.get("run") === "1" ? "running" : "replied",
   ...(q.get("auto") === "0" ? {} : { project: "fein", projectAuto: true }),
+  ...(q.get("area") === "auto" ? { areaAuto: true } : {}),
+  ...(q.has("ask") || q.has("hidden") ? { area: null, project: null, projectAuto: false } : {}),
+  ...(q.has("ask") ? { areaAsk: [{ area: "app", project: "fein", projectName: projects[0].name }, { area: "firma", project: null }, { area: "privat", project: null }] } : {}),
+  ...(q.has("hidden") ? { archived: true, autoHidden: true } : {}),
   workers: workers as unknown as Session["workers"],
 });
 const coordSes = ses({ id: "hermes~koord", native: "koord", title: "Koordinator", coordinator: "fein", project: "fein" } as Partial<Session>);
@@ -66,8 +71,15 @@ for (const id of ["kopf", "koord", "b"])
 
 const meeting = { id: "m1", title: "Runde über alle offenen Punkte der letzten Wochen", start: new Date(NOW - 86_400_000).toISOString(), end: null, category: "kalender", people: ["Kim"], mine: true, lines: 40, empty: false, series: null, area: "app", project: null, by: null, upcoming: false };
 const g = globalThis as unknown as { fetch: unknown; EventSource: unknown; jeffShell: unknown };
-g.fetch = async (input: unknown) => {
+const posts: unknown[] = ((window as unknown as { posts: unknown[] }).posts = []);
+g.fetch = async (input: unknown, init?: { method?: string; body?: string }) => {
   const u = new URL(String(input), "http://x");
+  if (init?.method === "POST" && /\/(move|archive)$/.test(u.pathname)) {
+    const sent = JSON.parse(init.body ?? "{}");
+    posts.push([u.pathname.split("/").pop(), sent]);
+    Object.assign(S, "archived" in sent ? { archived: false, autoHidden: false } : { area: sent.area, project: sent.project ?? null, areaAsk: undefined, areaAuto: false, projectAuto: false });
+    return { ok: true, status: 200, json: async () => ({ ...S }), text: async () => JSON.stringify(S) };
+  }
   const body: unknown =
     u.pathname === "/api/projects" ? { projects, vault: "muster", vaultWant: "" }
     : u.pathname === "/api/sessions" ? { sessions, harnesses: [{ id: "hermes", online: true }] }
