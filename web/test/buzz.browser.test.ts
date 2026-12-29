@@ -1212,6 +1212,9 @@ const askFld = (p: Page) => p.locator(".mo-ask").getByRole("textbox", { name: "F
 
 async function openAsk(place: "dm" | "kanal" | "spalte" | "blatt", w: number, h: number) {
   const p = await browser.newPage({ viewport: { width: w, height: h } });
+  // Always noon: shortly after midnight the thread's messages span two days, and the day line makes the list just taller
+  // than its column. Then it rests at its end and rightly follows it when the panel grows.
+  await p.clock.setSystemTime(new Date().setHours(12, 0));
   // the Mac app's clipboard button sits in front of the field, as Alex has it
   await p.addInitScript(() => ((window as any).jeffShell = { onKey: () => () => {}, clipboard: { onPasteFiles: () => () => {} } }));
   await p.goto(url);
