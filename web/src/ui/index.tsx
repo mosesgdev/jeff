@@ -36,6 +36,7 @@ import { Eingang } from "./eingang/Eingang.tsx";
 import { fromBuzz, fromLearned, fromMail, fromProposal, fromReminder, fromSession, fromWaChat, fromWaOutbox, type Item } from "./eingang/model.ts";
 import { useLearned } from "../lib/ops.ts";
 import { act, info, notice, patch, stOf, useEin } from "./eingang/store.ts";
+import { AppToast } from "./eingang/EinToast.tsx";
 import { Fokus } from "./fokus/Fokus.tsx";
 import { setConf } from "./fokus/ops.ts";
 import { WorkCard } from "./fokus/WorkCard.tsx";
@@ -917,6 +918,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <main ref={stageRef} className={"rd-stage" + (view === "eingang" ? " warm" : "")} data-looks={looksOpen ? "1" : undefined} data-arrive={arrive ? "1" : undefined}>
           {/* A file opened where no pane holds the viewer (Fokus, a meeting) reads over the page. */}
           <DocContext.Provider value={setDocOver}>{page}</DocContext.Provider>
+          {view !== "eingang" && <AppToast view={view} />}
           {docOver && <DocOverlay {...docOver} onClose={closeDocOver} onLink={(url) => (setDocOver(null), jump({ to: "url", url }))} />}
           {looksOpen && <Aussehen key={key} k={key} area={area} areas={areas} onClose={() => setLooksOpen(false)} />}
           {settingsArea && !looksOpen && <BereichSettings key={settingsArea.id} area={settingsArea} onClose={() => setSettingsFor(null)} onLooks={() => (setSettingsFor(null), setLooksOpen(true))} />}

@@ -3,6 +3,11 @@
 import { mediaUrl, type Attachment } from "./hermes.ts";
 import { STILL_NAME } from "./liveShare.ts";
 
+/** At most so many in one message. */
+export const MAX_FILES = 20;
+/** Attached and not sent yet, by session: they stay while Alex looks at another view (until the window reloads). */
+export const keptFiles = new Map<string, Attachment[]>();
+
 export const INLINE_BYTES = 15 * 1024 * 1024;
 
 export const readFile = (f: File) =>

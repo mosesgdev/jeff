@@ -4,7 +4,7 @@
 // MacBook (lib/t3.ts) in the same shape; its side column shows the work: machine, worktree, changes, PR.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { get, shell } from "../../lib/api.ts";
-import { attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
+import { keptFiles, MAX_FILES, attach, fresh, INLINE_BYTES, readFile, upload } from "../../lib/attach.ts";
 import { sizeLabel } from "../../lib/fileref.ts";
 import { answer, askAndWait, mediaUrl, reloadChat, sendChat, stopChat, useChat, useCommands, type Attachment, type ChatMsg } from "../../lib/hermes.ts";
 import { askSession, branchSession, closeSession, markRead, markSeen, reopenSession, sendToSession, sessionBy, sessionNow, stopSession, type Session } from "../../lib/sessions.ts";
@@ -117,7 +117,6 @@ const saveSeenBranch = (id: string, b: string) => {
   }
 };
 
-const MAX_FILES = 20;
 
 /** The session composer's commands (DESIGN.md "Nebenfrage (/btw) und Abzweigen (/branch)"). */
 const SLASH: SlashCommand[] = [
@@ -343,7 +342,8 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
       : { name: "Eingang", color: undefined, logo: undefined, logoFull: undefined, run: onOrigin };
   const [text, setTextState] = useState(() => loadDraft(id));
   const setText = (v: string) => (setTextState(v), saveDraft(id, v));
-  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [atts, setAtts] = useState<Attachment[]>(() => keptFiles.get(id) ?? []);
+  useEffect(() => void (atts.length ? keptFiles.set(id, atts) : keptFiles.delete(id)), [id, atts]);
   const [err, setErr] = useState("");
   const scroller = useRef<ChatScrollApi | null>(null);
   const file = useRef<HTMLInputElement>(null);

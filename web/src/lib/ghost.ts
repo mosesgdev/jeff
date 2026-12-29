@@ -2,6 +2,8 @@
 // chat starts as one, and the one that is open. The ghost button and the start composer share it, so they can stand
 // anywhere on a page (ui/views/Ghost.tsx).
 import { useSyncExternalStore } from "react";
+import { keptFiles, MAX_FILES } from "./attach.ts";
+import type { Attachment } from "./hermes.ts";
 import type { Session } from "./sessions.ts";
 
 let on = false;
@@ -14,30 +16,29 @@ export function setGhostMode(v: boolean) {
 }
 export const useGhostMode = () => useSyncExternalStore((f) => (fns.add(f), () => void fns.delete(f)), ghostMode, () => false);
 
-/** One short sentence of its own at the foot of the page (the Eingang's toast only shows in the Eingang). */
-let said: string | null = null;
-let timer: ReturnType<typeof setTimeout> | undefined;
-export function ghostSay(text: string | null) {
-  said = text;
-  clearTimeout(timer);
-  if (text) timer = setTimeout(() => ghostSay(null), 5000);
-  fns.forEach((f) => f());
-}
-export const useGhostSaid = () => useSyncExternalStore((f) => (fns.add(f), () => void fns.delete(f)), () => said, () => null);
-
 /** The open one, or undefined (the server keeps at most one; the newest wins while a list is on its way). */
 export const openGhost = (all: Session[]) => all.filter((s) => s.ghost && !s.ghostEnded && !s.side).sort((a, b) => b.createdAt - a.createdAt)[0];
 
-/** What stands in the start composer: it goes along into the open chat's own draft (Session.tsx draftKey). */
-export const ghostText = { take: (): string => "" };
-export function carryDraft(id: string) {
-  const t = ghostText.take();
-  if (!t.trim()) return;
-  try {
-    const key = `jeff-draft:${id}`;
-    const had = localStorage.getItem(key);
-    localStorage.setItem(key, had?.trim() ? `${had}\n\n${t}` : t);
-  } catch {
-    /* storage blocked: drafts are a convenience */
+/** What stands in the start composer (null: nothing there). It goes along into the open chat: the words into its draft
+ *  (Session.tsx draftKey), the files into what is kept for its composer (attach.ts keptFiles). */
+export const ghostField = { get: (): { text: string; files: Attachment[]; loading: boolean } | null => null };
+
+/** Takes everything along, or nothing and says why: then it stays in the start composer. */
+export function carryDraft(id: string): string | null {
+  const x = ghostField.get();
+  if (!x) return null;
+  const had = keptFiles.get(id) ?? [];
+  if (x.loading) return "Der Anhang lädt noch. Danach kommt er mit in den Wegwerf-Chat.";
+  if (x.files.length && had.length + x.files.length > MAX_FILES) return `In den offenen Wegwerf-Chat passen höchstens ${MAX_FILES} Anhänge.`;
+  if (x.text.trim()) {
+    try {
+      const key = `jeff-draft:${id}`;
+      const old = localStorage.getItem(key);
+      localStorage.setItem(key, old?.trim() ? `${old}\n\n${x.text}` : x.text);
+    } catch {
+      return "Der Text ließ sich nicht mitnehmen. Er steht noch im Feld.";
+    }
   }
+  if (x.files.length) keptFiles.set(id, [...had, ...x.files]);
+  return null;
 }

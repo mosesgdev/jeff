@@ -36,6 +36,7 @@ class Fake {
   sessions: S[];
   posts: { path: string; body: S }[] = [];
   n = 0;
+  uploadMs = 0;
   constructor(...extra: S[]) {
     this.sessions = [rec("hermes~a"), ...extra];
   }
@@ -52,6 +53,7 @@ class Fake {
         this.sessions.push(s);
         return { json: s };
       }
+      if (m?.[2] === "move") return { json: Object.assign(this.get(decodeURIComponent(m[1])), { area: body.area }) };
       const s = m && this.get(decodeURIComponent(m[1]));
       if (!s) return { json: {} };
       if (m![2] === "end") Object.assign(s, { ghostEnded: Date.now(), autoHidden: true });
@@ -75,6 +77,7 @@ async function open(fake: Fake, hash = "jeff", width = 1440, dark = false): Prom
   await page.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
   await page.route(/\/api\//, (r) => {
     const p = new URL(r.request().url()).pathname;
+    if (p === "/api/uploads") return void setTimeout(() => r.fulfill({ json: { path: "/tmp/up/" + new URL(r.request().url()).searchParams.get("name"), size: 4 } }), fake.uploadMs);
     if (p === "/api/live") return r.fulfill({ status: 200, contentType: "text/event-stream", body: ": da\n\n" });
     let body = {};
     try {
@@ -158,6 +161,7 @@ test("Start ohne Einordnung, in keiner Liste; nach Neuladen führt der Geist zur
   // It still works: put away, nothing is stopped.
   await p.getByRole("button", { name: "Beenden" }).click();
   await p.getByText("Jeff schreibt seine Antwort noch fertig").waitFor();
+  assert.equal(await p.locator(".rd-toast").count(), 1, "die Meldung steht einmal da");
   assert.ok(f.posts.some((x) => x.path.endsWith("/end")));
   assert.ok(!f.posts.some((x) => /stop|close|interrupt/.test(x.path)));
   await toggle(p).waitFor();
@@ -184,6 +188,69 @@ test("wartet er auf Alex, sagt es der Geist; ein weggelegter ist über den Link 
   assert.equal(await p.getByRole("button", { name: "Beenden" }).count(), 0);
   assert.equal(await p.getByRole("button", { name: "Behalten" }).count(), 1);
   await p.close();
+});
+
+const pick = (p: Page, ...names: string[]) => p.locator('input[type="file"]').last().setInputFiles(names.map((name) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("test") })));
+const chips = (p: Page) => p.locator(".rd-achip").allInnerTexts();
+
+test("Text und Anhänge kommen mit in den offenen Chat und überleben einen Ansichtswechsel", async () => {
+  const p = await open(new Fake(ghost("hermes~g")));
+  await back(p).waitFor();
+  await field(p).fill("schau dir das an");
+  await pick(p, "plan.pdf", "liste.pdf");
+  await p.locator(".rd-achip button").nth(1).waitFor();
+  await back(p).click();
+  await p.getByRole("button", { name: "Beenden" }).waitFor();
+  assert.equal(await field(p).inputValue(), "schau dir das an");
+  assert.deepEqual(await chips(p), ["plan.pdf", "liste.pdf"]);
+  await p.evaluate(() => void (location.hash = "heute"));
+  await p.getByRole("button", { name: "Beenden" }).waitFor({ state: "detached" });
+  await p.evaluate(() => void (location.hash = "session:hermes~g"));
+  await p.getByRole("button", { name: "Beenden" }).waitFor();
+  assert.deepEqual(await chips(p), ["plan.pdf", "liste.pdf"]);
+  await p.close();
+});
+
+test("lädt ein Anhang noch oder sind es zu viele, bleibt alles im Startfeld und ein Hinweis sagt es", async () => {
+  const f = new Fake(ghost("hermes~g"));
+  f.uploadMs = 1500;
+  const p = await open(f);
+  await back(p).waitFor();
+  await field(p).fill("schau dir das an");
+  await pick(p, "plan.pdf");
+  await p.getByText("lädt hoch").waitFor();
+  await back(p).click();
+  await p.locator(".rd-toast").getByText("lädt noch").waitFor();
+  assert.equal(await field(p).inputValue(), "schau dir das an");
+  await p.locator(".rd-achip button").waitFor();
+  f.uploadMs = 0;
+  await pick(p, ...Array.from({ length: 20 }, (_, i) => `blatt${i}.pdf`));
+  await p.locator(".rd-achip button").nth(20).waitFor();
+  await back(p).click();
+  await p.locator(".rd-toast").getByText("höchstens 20 Anhänge").waitFor();
+  assert.equal((await chips(p)).length, 21);
+  await p.close();
+});
+
+test("Kurzmeldungen: „Verschoben nach …“ steht genau einmal in der Ansicht, in der er ist, auch im Eingang", async () => {
+  for (const [w, dark] of [[1440, false], [955, true]] as const) {
+    const f = new Fake(rec("hermes~b", { title: "Rückfrage zum Vertrag", state: "waiting", question: "Welcher?", stateAt: NOW, seenAt: 0 }));
+    const p = await open(f, "bereich:muster", w, dark);
+    await p.locator(".rd-stage").getByText("Rückfrage zum Vertrag").first().click({ button: "right" });
+    await p.getByText("Verschieben nach").waitFor();
+    await p.getByRole("menuitem", { name: "Jeff", exact: true }).click();
+    const toast = p.locator(".rd-toast");
+    await toast.getByText("Verschoben nach Jeff.").waitFor();
+    assert.equal(await toast.count(), 1);
+    const [t, c] = [await toast.boundingBox(), await p.locator(".rd-stage .rd-cw").last().boundingBox()];
+    assert.ok(t!.y + t!.height <= c!.y, "liegt über dem Feld, nicht darauf");
+    if (SHOTS) await p.screenshot({ path: `${SHOTS}/5-meldung-${w}-${dark ? "dunkel" : "hell"}.png` });
+    await p.evaluate(() => void (location.hash = "eingang"));
+    await p.waitForSelector(".rd-inb");
+    assert.equal(await toast.count(), 1, "im Eingang nicht doppelt");
+    await toast.waitFor({ state: "detached" });
+    await p.close();
+  }
 });
 
 test("1440, 1100 und 955 px, hell und dunkel: nichts läuft über, der Knopf ist einfarbig", async () => {

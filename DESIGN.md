@@ -880,7 +880,7 @@ Use only what `ui.tsx` exports. Their rules:
 | **Switch** (`.rd-sw`) | On and off apart at a glance (Alex, 23 Dec): on is a track filled with `--ink` and a knob in `--stage`, off an empty `--soft` track with a hairline and a white knob, light and dark; never blue (colour is status). It flips on the click and the save runs behind; a failed save puts it back and says why under it (`role="alert"`), never only a toast. iPhone: `InkSwitch` (Theme.swift), the same. |
 | **Segmented / Tabs** | Segmented for a setting (Solide / Glas / Klar), Tabs for a view switch (Nach Dingen / Nach Personen). Segmented: 30px, radius 10, 2px inside, buttons 26px radius 8. An idle tab is `--ink2` (at least 4.5:1 in light and dark), never `--ink3`. |
 | **Menu** | Popovers with swatches, check for current, shortcut on the right. An action row in a choice menu ("Neues Projekt") sits in its own foot under a separator: `plus` in the icon column, label in ink2, no check; a click turns it into a `Field` in place (Enter makes, Esc cancels only the field). A long list scrolls above the foot, which stays. |
-| **Toast** | One line, one action, usually Rückgängig (Eingang actions). Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
+| **Toast** | One line, one action, usually Rückgängig (Eingang actions). The app's own message (`eingang/EinToast.tsx`: "Verschoben nach …", errors, Rückgängig) shows once on every view, above the composer, never on it. Sends go out at once: no toast while they go out, only "Nicht gesendet – nochmal?" when one fails. |
 | **Kbd** | Shortcut hints, mono. |
 | **LinkButton** | Text action; `↗` when it leaves the current view or the app. |
 | **Logo** | The real layer logo, grey at rest. |

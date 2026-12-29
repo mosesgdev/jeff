@@ -318,7 +318,8 @@ nothing is deleted, so it is never called Inkognito, privat or gelöscht. The re
 archived at once: `server/sessions/index.ts`), so no list, no count and not the Eingang has it, and Jeff never sorts it.
 No T3, no Bereich, no project.
 - *Way back:* while one is open the ghost says "Wegwerf-Chat offen" (or "wartet auf dich") and opens it, after a reload and
-  on every device. A notice only comes when Jeff asks something or needs an approval.
+  on every device. On the web, text and files from the start composer go along; while a file still uploads, or with more than
+  20, both stay there and a message says why. A notice only comes when Jeff asks something or needs an approval.
 - *Beenden* puts it away (`ghostEnded`); a running answer is written to its end. There is at most one open: a new one puts
   the old one away. One left open goes by the same day rule as other throwaway questions.
 - *Later:* the search finds it (iPhone: "Ausgeblendet" in Jeff's ••• sheet); a new message opens it again. *Behalten* makes it

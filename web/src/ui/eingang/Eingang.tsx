@@ -2,9 +2,10 @@
 // Nach Personen), what Jeff did alone (only when a source reports it). Right: one card per item with what Jeff prepared.
 // Main action, Fokus (talk), later, put away; done cards show what was done and can be reopened; sends are
 // held 8 s with undo. Spec: jeff-app-mockup.html v16 (vEingang, einBody, doneCard, people, toast).
+import { EinToast } from "./EinToast.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AreaLook } from "../areas.ts";
-import { AreaLine, Avatar, Button, Chip, Icon, IconButton, IconSwap, JeffAvatar, LinkButton, Logo, Tabs, Tag, Toast, WorkDot, type JeffMode } from "../ui.tsx";
+import { AreaLine, Avatar, Button, Chip, Icon, IconButton, IconSwap, JeffAvatar, LinkButton, Logo, Tabs, Tag, WorkDot, type JeffMode } from "../ui.tsx";
 import { CardBody, SessionActions } from "./Cards.tsx";
 import { SteerButton, SteerRow, SteerThread, SteerTop, steerable, steerOpen, useSteers } from "./Steer.tsx";
 import { replyTarget } from "./reply.ts";
@@ -203,21 +204,7 @@ export function Eingang(p: EingangProps) {
       </button>
     </div>
   ) : null;
-  const t = ein.toast;
-  const toast = t ? (
-    <Toast float action={t.noUndo ? undefined : "Rückgängig"} onAction={doUndo} bar={!t.noUndo || t.kind === "work"} key={t.t0}>
-      {t.jeff && <JeffAvatar k={"t" + t.t0} size={28} mode="done" style={{ margin: "calc(-1 * var(--s1))" }} />}
-      {t.text}
-      {t.link && (
-        <>
-          {" "}
-          <button type="button" className="rd-tlink" onClick={t.link.run}>
-            {t.link.label}
-          </button>
-        </>
-      )}
-    </Toast>
-  ) : null;
+  const toast = <EinToast onUndo={doUndo} />;
 
   // Nothing waits: Jeff, the greeting, and what is still running.
   if (!need && !doneList && !p.items.some((x) => inWork(x))) {

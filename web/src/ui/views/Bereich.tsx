@@ -1,7 +1,7 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
-import { ghostSay, ghostText, useGhostMode } from "../../lib/ghost.ts";
+import { ghostField, useGhostMode } from "../../lib/ghost.ts";
 import { GhostButton, GhostLine } from "./Ghost.tsx";
 import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -496,11 +496,6 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   const ghostOn = useGhostMode();
   const ghost = ghostOn && overview && !narrow;
   const t3 = ghost ? null : t3Pick;
-  useEffect(() => {
-    if (!overview || narrow) return;
-    ghostText.take = () => text;
-    return () => void (ghostText.take = () => "");
-  }, [overview, narrow, text]);
   // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
   // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
   const hermesCommands = useCommands("default");
@@ -522,6 +517,12 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   // Files for the new session: uploaded to mini1 right away (any size), named by path in the first message.
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
+  // The ghost takes both along to the open Wegwerf-Chat (lib/ghost.ts carryDraft).
+  useEffect(() => {
+    if (!overview || narrow) return;
+    ghostField.get = () => ({ text, files: atts, loading: uploading.length > 0 });
+    return () => void (ghostField.get = () => null);
+  }, [overview, narrow, text, atts, uploading]);
   const fileIn = useRef<HTMLInputElement>(null);
   const addFiles = (files: File[]) => {
     for (const f of fresh(files, atts)) {
@@ -541,7 +542,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
     let t = raw;
     let target = t3;
     if (/^\/t3\b/i.test(t)) {
-      if (ghost) return ghostSay("Im Wegwerf-Chat gibt es kein T3.");
+      if (ghost) return info("Im Wegwerf-Chat gibt es kein T3.");
       t = t.replace(/^\/t3\b\s*/i, "");
       target = overview ? (t3 ?? (t3Areas.length === 1 ? t3Areas[0].id : null)) : area.repo ? area.id : null;
       if (!target) return info(overview ? "Wähl im Composer, in welchem Repo T3 arbeiten soll." : `Für ${area.name} ist kein Repo für T3 eingetragen.`);
