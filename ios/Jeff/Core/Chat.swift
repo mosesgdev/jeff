@@ -109,7 +109,7 @@ final class Chat {
     }
   }
 
-  func send(_ text: String, files: [Upload] = [], store: Store) async {
+  func send(_ text: String, files: [Upload] = [], ghost: Bool = false, store: Store) async {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty || !files.isEmpty else { return }
     sending = true; error = nil
@@ -122,7 +122,10 @@ final class Chat {
       } else {
         if !command { opener = line }
         // Without a Bereich: Jeff sorts it himself after the start (server/projects/triage.ts).
-        try await start(["area": NSNull(), "project": NewSessionComposer.auto, "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json), "voice": Spoken.most(of: t)], store)
+        // A Wegwerf-Chat (Views/Ghost.swift) is never sorted.
+        var body: [String: any Sendable] = ["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json), "voice": Spoken.most(of: t)]
+        if ghost { body["ghost"] = true } else { body["project"] = NewSessionComposer.auto }
+        try await start(body, store)
       }
     } catch {
       opener = nil

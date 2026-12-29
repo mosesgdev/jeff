@@ -7,6 +7,8 @@ struct AreaAskRow: View {
   @Environment(Store.self) private var store
   @Environment(\.pad) private var pad
   let session: Session
+  /// After "Beenden" of a Wegwerf-Chat: the screen goes.
+  var ended: () -> Void = {}
   @State private var busy = false
   @State private var error: String?
 
@@ -18,12 +20,15 @@ struct AreaAskRow: View {
 
   var body: some View {
     let ask = Self.options(session, areas: store.config?.areas ?? [])
-    if session.autoHidden == true || !ask.isEmpty {
+    if session.ghost == true || session.autoHidden == true || !ask.isEmpty {
       VStack(alignment: .leading, spacing: T.s15) {
-        Text(session.autoHidden == true ? "Ausgeblendet, weil hier einen Tag nichts war." : "Wohin gehört das?")
+        Text(title)
           .font(T.meta).foregroundStyle(T.ink2).accessibilityAddTraits(.isHeader)
         FlowRow(spacing: T.gap) {
-          if session.autoHidden == true {
+          if session.ghost == true {
+            chip("Behalten") { try await store.keepGhost(session) }
+            if session.ghostEnded == nil { chip("Beenden") { try await store.endGhost(session); ended() } }
+          } else if session.autoHidden == true {
             chip("Wieder zeigen") { try await store.unarchive(session) }
           } else {
             ForEach(ask, id: \.self) { o in
@@ -40,6 +45,11 @@ struct AreaAskRow: View {
       .disabled(busy)
       .transition(.opacity)
     }
+  }
+
+  private var title: String {
+    if session.ghost == true { return session.ghostEnded == nil ? GhostLine.text : "Weggelegt. Unter „Ausgeblendet“ findest du ihn wieder." }
+    return session.autoHidden == true ? "Ausgeblendet, weil hier einen Tag nichts war." : "Wohin gehört das?"
   }
 
   private func chip(_ label: String, area: Area? = nil, _ f: @escaping () async throws -> Void) -> some View {

@@ -52,6 +52,9 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var areaAuto: Bool? = nil
   var areaAsk: [AreaSuggestion]? = nil
   var autoHidden: Bool? = nil
+  /// A Wegwerf-Chat (Views/Ghost.swift): archived from its start, so in no list; `ghostEnded` = put away.
+  var ghost: Bool? = nil
+  var ghostEnded: Double? = nil
   /// The project whose coordinator this session is (server/projects/coordinator.ts): its one fixed conversation.
   var coordinator: String? = nil
   /// The Hermes profile the session runs on (nil = default).
