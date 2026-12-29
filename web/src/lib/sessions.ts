@@ -53,6 +53,12 @@ export type Session = {
   project?: string | null;
   /** The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex. */
   projectAuto?: boolean;
+  /** The Bereich came from Jeff too (Jeff's page, server/projects/triage.ts), until Alex changes it. */
+  areaAuto?: boolean;
+  /** Unclear where it belongs: Jeff's suggestions, the likeliest first (views/AreaAsk.tsx). */
+  areaAsk?: { area: string; project: string | null; projectName?: string }[];
+  /** A throwaway question put away by its age (archived; search finds it, a new message brings it back). */
+  autoHidden?: boolean;
   /** The project whose coordinator conversation this is (server/projects/coordinator.ts). */
   coordinator?: string;
   /** T3: the model it started with. */
@@ -142,7 +148,7 @@ export const sessionBy = (native: string) => list.find((x) => x.native === nativ
 /** The whole list as this window knows it right now (the phone tells the voice from it how its Unter-Sessions stand). */
 export const sessionsNow = () => (start(), list);
 export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
-export const moveSession = (id: string, area: string | null) => act(id, "move", { area }).then(upsert);
+export const moveSession = (id: string, area: string | null, project?: string | null) => act(id, "move", { area, ...(project ? { project } : {}) }).then(upsert);
 export const setSessionProject = (id: string, project: string | null) => act(id, "project", { project }).then(upsert);
 export const archiveSession = (id: string, archived = true) => act(id, "archive", { archived }).then(upsert);
 export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/delete`).then(() => ((list = list.filter((x) => x.id !== id)), changed()));

@@ -269,6 +269,16 @@ final class Store {
     // At once here; the live echo brings the server's copy.
     if var c = sessions.first(where: { $0.id == s.id }) { c.project = project; replace(c) }
   }
+  /// Into a Bereich (and one of its projects), or out of all: Alex's choice, it ends Jeff's own sorting.
+  func move(_ s: Session, _ area: String?, _ project: String? = nil) async throws {
+    var body: [String: any Sendable] = ["area": area.map { $0 as any Sendable } ?? NSNull()]
+    if let project { body["project"] = project }
+    replace(try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/\(API.esc(s.id))/move", body)))
+  }
+  /// Back into the lists.
+  func unarchive(_ s: Session) async throws {
+    replace(try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/\(API.esc(s.id))/archive", ["archived": false])))
+  }
   func project(_ area: String?, _ id: String?) -> Project? {
     guard let area, let id else { return nil }
     return projects[area]?.projects.first { $0.id == id }

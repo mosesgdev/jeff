@@ -9,6 +9,8 @@ final class FakeJeff: @unchecked Sendable {
   private var turns: [[String: Any]] = []
   private var log: [String] = []
   private var fails = false
+  private var bodies: [(String, [String: Any])] = []
+  private var says: [String: [String: Any]] = [:]
   private var closed = false
   private var held: [() -> Void]?
   private var marks: [String: Any] = [:]
@@ -39,6 +41,10 @@ final class FakeJeff: @unchecked Sendable {
   func store(_ t: [[String: Any]]) { q.sync { turns = t } }
   /// This device is not paired: every request is refused.
   func shut(_ on: Bool) { q.sync { closed = on } }
+  /// A POST whose path ends like this answers with that object.
+  func say(_ end: String, _ o: [String: Any]) { q.sync { says[end] = o } }
+  /// What was sent to paths ending like this.
+  func sent(_ end: String) -> [[String: Any]] { q.sync { bodies.filter { $0.0.hasSuffix(end) }.map(\.1) } }
   func refuse(_ on: Bool) { q.sync { fails = on } }
   /// Requests as "POST /api/…".
   var requests: [String] { q.sync { log } }
@@ -74,6 +80,7 @@ final class FakeJeff: @unchecked Sendable {
       if all.count - cut.upperBound < need, !end { self.read(c, all); return }
       let line = head.components(separatedBy: " HTTP/")[0]
       if line.hasSuffix("/api/eingang/state") { self.state(c, line, all[cut.upperBound...]); return }
+      if line.hasPrefix("POST"), let o = try? JSONSerialization.jsonObject(with: all[cut.upperBound...]) as? [String: Any] { self.bodies.append((line, o)) }
       self.answer(c, line)
     }
   }
@@ -99,6 +106,7 @@ final class FakeJeff: @unchecked Sendable {
       let data = try! JSONSerialization.data(withJSONObject: ["messages": turns])
       if held != nil { held!.append { self.reply(c, 200, data) } } else { reply(c, 200, data) }
     } else if line.hasPrefix("POST"), fails { reply(c, 500, Data(#"{"error":"ging nicht"}"#.utf8)) }
+    else if line.hasPrefix("POST"), let o = says.first(where: { line.hasSuffix($0.key) })?.value { reply(c, 200, try! JSONSerialization.data(withJSONObject: o)) }
     else { reply(c, 200, Data(#"{"ok":true}"#.utf8)) }
   }
   private func reply(_ c: NWConnection, _ code: Int, _ d: Data) {

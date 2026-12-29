@@ -523,6 +523,8 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   useEffect(() => setT3(null), [area.id]);
   // ⌘J on Jeff's page itself (not in the narrow list beside a session, which ⌘J leaves): the cursor goes here.
   useAskFocus(overview && !narrow, () => fileIn.current?.parentElement?.querySelector<HTMLElement>(".rd-cw textarea"));
+  // On Jeff's page nothing is chosen: Jeff sorts the session himself after its start (server/projects/triage.ts).
+  const sorts = (target: string | null) => overview && !target;
   const start = async (raw: string) => {
     let t = raw;
     let target = t3;
@@ -541,7 +543,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
       // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
       const scratch = target === SCRATCH;
       const inArea = scratch ? null : (target ?? (area.id || null));
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : {}) });
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : sorts(target) ? { project: AUTO_PROJECT } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {
@@ -587,7 +589,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
               <div className="rd-sending" role="status" aria-live="polite">
                 <span className="rd-tr">{sending}</span>
                 <span className="rd-sending-w">
-                  <Spinner size={11} /> {pick === AUTO_PROJECT ? "startet, ordnet zu …" : "startet …"}
+                  <Spinner size={11} /> {pick === AUTO_PROJECT || sorts(t3) ? "startet, ordnet zu …" : "startet …"}
                 </span>
               </div>
             ) : (atts.length > 0 || uploading.length > 0) && (

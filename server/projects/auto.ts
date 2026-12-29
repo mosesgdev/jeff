@@ -26,12 +26,14 @@ export const AUTO_INSTRUCTIONS = [
   "Output only the id or keins.",
 ].join("\n");
 
-export type Ask = (instructions: string, input: string, timeoutMs: number) => Promise<string>;
-const gatewayAsk: Ask = async (instructions, input, timeoutMs) => {
-  const r = await gatewayClient().rpc<{ text?: string }>("llm.oneshot", { instructions, input, task: "title_generation", max_tokens: 16, temperature: 0 }, timeoutMs);
+export type Ask = (instructions: string, input: string, timeoutMs: number, maxTokens?: number) => Promise<string>;
+const gatewayAsk: Ask = async (instructions, input, timeoutMs, maxTokens = 16) => {
+  const r = await gatewayClient().rpc<{ text?: string }>("llm.oneshot", { instructions, input, task: "title_generation", max_tokens: maxTokens, temperature: 0 }, timeoutMs);
   return r?.text ?? "";
 };
 let ask: Ask = gatewayAsk;
+/** The small model, for server/projects/triage.ts too. */
+export const askModel: Ask = (...a) => ask(...a);
 /** Tests only: the model call. */
 export const _testAsk = (fn: Ask | null) => void (ask = fn ?? gatewayAsk);
 

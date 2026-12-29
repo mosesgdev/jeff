@@ -386,6 +386,9 @@ struct JeffChatView: View {
   var session: Session? { chat.sessionId.flatMap { id in store.sessions.first { $0.id == id } } }
   var earlier: [Session] { store.sessions.filter { $0.area == nil && $0.harness == "hermes" && $0.archived != true }.sorted { $0.updatedAt > $1.updatedAt } }
 
+  /// Throwaway questions that were put away: still here, one tap opens them (the iPad's search finds them too).
+  var hidden: [Session] { store.sessions.filter { $0.autoHidden == true && $0.harness == "hermes" }.sorted { $0.updatedAt > $1.updatedAt } }
+
   /// Opened by the plus or "Jeff fragen": the keyboard comes up at once.
   var focus = false
   /// A Jeff session without a Bereich opened from anywhere (Eingang, lists, Zuletzt): this chat shows it.
@@ -405,6 +408,7 @@ struct JeffChatView: View {
     }
     .chatFoot {
       PillStrip(input: pill, openSession: { openKid = $0 })
+      if let session { AreaAskRow(session: session) }
       Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
         typing = false
         let c = chat
@@ -417,7 +421,7 @@ struct JeffChatView: View {
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session) {
+      ChatHeader(title: session?.title ?? "Jeff", subtitle: session.flatMap { store.place($0) }, avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session, onPill: session?.placedByJeff == true ? { actions = true } : nil) {
         RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
       }
     }
@@ -427,7 +431,7 @@ struct JeffChatView: View {
       ActionSheet(
         title: session?.harnessLabel,
         tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil, store: store); typing = true }] + sessionTiles,
-        groups: earlier.isEmpty ? [] : [earlier.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id, store: store) } }]
+        groups: groups.map(\.1), groupTitles: groups.map(\.0)
       )
     }
     .onChange(of: session?.stateAt) { Task { await chat.reload(store) } }
@@ -437,6 +441,7 @@ struct JeffChatView: View {
     // Sent and not stored yet: read again until it is (Core/SentNow.swift).
     .task(id: chat.sessionId.flatMap { store.missing($0) }?.line.id) { await chat.history.follow(chat.sessionId, store) }
     .task { await store.loadCommands(session?.profile ?? "default") }
+    .task(id: session?.area) { if let a = session?.area { await store.loadProjects(a) } }
     .task(id: session?.stateAt) { if let s = session { await store.seen(s) } }
     .readTracking(session)
     .task {
@@ -454,6 +459,18 @@ struct JeffChatView: View {
       justDone = true
       Task { try? await Task.sleep(for: .seconds(3)); justDone = false }
     }
+  }
+
+  /// The sheet's groups: where this conversation belongs, then the others, then what was put away.
+  private var groups: [(String?, [SheetAction])] {
+    let run: (@escaping () async throws -> Void) -> Void = { f in Task { do { try await f() } catch { chat.error = error.localizedDescription } } }
+    let rows = { (l: [Session]) in l.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id, store: store) } } }
+    let all: [(String?, [SheetAction])] = [
+      ("Projekt", session.map { SheetAction.projects($0, store, run: run) } ?? []),
+      ("Bereich", session.map { SheetAction.areas($0, store, run: run) } ?? []),
+      ("Gespräche", rows(earlier)), ("Ausgeblendet", rows(hidden)),
+    ]
+    return all.filter { !$0.1.isEmpty }
   }
 
   private var pill: PillInput {

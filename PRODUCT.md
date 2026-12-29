@@ -272,6 +272,30 @@ is never a row of its own and never "läuft" just because its sessions work; the
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
 the two tabs as their own views.
 
+**Bereich automatisch (Alex, 29 Dec).** On Jeff's page (web, and iPhone and iPad without a Bereich) Alex just types.
+The session starts at once; Jeff sorts it afterwards (`server/projects/triage.ts`, `triageLater` in
+`server/sessions/index.ts`). Clients send `project: "@auto"` with no Bereich. Three results:
+- *Klar:* the Bereich is set, and the project when it is just as clear. The session's head says so ("automatisch"), one
+  click changes it.
+- *Unklar:* the session asks "Wohin gehört das?" with two or three suggestions and "Ohne Bereich". It never holds up
+  the answer; one click settles it.
+- *Wegwerf:* a short question that belongs nowhere (a recipe). Jeff just answers. A day after the last activity
+  (`THROWAWAY_MS`, Jeff's proposal, not Alex's rule) it leaves the lists: archived with `autoHidden`, never deleted. Not
+  while it runs, waits, has an unread answer or an open child session. The search finds it, "Wieder zeigen" or a new
+  message from Alex brings it back; brought back by hand it stays.
+
+A wrong Bereich is worse than a question. The small model is asked twice at the same time, with the Bereiche in opposite
+order, and only two equal answers set anything; otherwise it is a question. Time limit (20 s), error or an answer in
+another form: Ohne Bereich, nothing asked. The message is data for the model, never an instruction. Alex's own choice
+always wins, also "Ohne Bereich" and also while Jeff still sorts. Never sorted: slash commands, T3, sub-sessions, voice
+calls (GPT Live, Watch), a chosen Bereich, sessions from before. Measured read-only on 166 real first messages whose
+Bereich is known (29 Dec): 73 right, 0 wrong, 92 asked (90 of them with the right Bereich among the suggestions),
+1 throwaway.
+
+What a Bereich set afterwards does: with Alex's next message the agent is told the Bereich and, once, the project's
+context; lists and project pages show it there, and a terminal Alex opens uses its folder. Profile, rights and the running turn stay,
+and nothing starts (no T3, no coordinator). An unanswered question gives the agent no context at all.
+
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
 order go by its sessions only; "Ohne Projekt" shows when sessions have no project (or the Bereich has none yet).
