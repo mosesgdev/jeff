@@ -36,7 +36,7 @@ struct AreaAskRow: View {
         if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, pad ? T.padRowX : T.composerSide).padding(.bottom, T.s2)
+      .padding(.horizontal, pad ? T.padRowX : T.pad).padding(.bottom, T.s2)
       .disabled(busy)
       .transition(.opacity)
     }

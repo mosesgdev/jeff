@@ -4733,7 +4733,6 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-aask-q {
   font-size: var(--t-meta);
   color: var(--ink2);
-  margin-right: var(--s1);
 }
 .rd .rd-aask .rd-chip {
   height: var(--h-sm);

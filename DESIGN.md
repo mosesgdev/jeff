@@ -398,7 +398,7 @@ areas never touch. A long name is cut, the row never runs over. No card, no colo
 same row says "Ausgeblendet, weil hier einen Tag nichts war." with "Wieder zeigen". What Jeff chose himself is the head's
 `.rd-pauto` button with the spark icon and "Bereich · Projekt · automatisch"; its menu offers Bereiche, then projects. When the
 head is tight the spark stays, not a second swatch beside the way back's. iPhone and iPad (`Views/AreaAsk.swift`): the
-question above, 44pt capsules below it, between the pill and the composer; the head's subtitle says where it went, a tap
+question above, 44pt capsules below it, between the pill and the composer, on the pill's edge; the head's subtitle says where it went, a tap
 opens the ••• sheet with "Projekt" and "Bereich"; "Ausgeblendet" is a group of the same sheet in Jeff's chat. A Bereich
 set while the chat is open never swaps the chat or its half-typed words.
 
