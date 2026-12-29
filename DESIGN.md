@@ -1475,15 +1475,32 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
 - **Nothing from the server yet** (never an endless "Lädt …"): in the list's place a card says why, with "Einstellungen
   öffnen": not reachable (check Tailscale), not paired, or Tailscale with another account. At once when the server or the
   network answers so, else after 6 seconds.
-- **Picture or PDF** from a chat opens beside it: the list folds away and comes back after it. On its side the chat is left
-  (42 %), upright the document is on top (56 %); a grip (17 pt to see, 44 to take) moves the border, neither part under
-  320 pt. Two fingers or a double tap zoom; share and × in its head. A picture has a 10 % black/white hairline. Every
-  other file opens as on the iPhone.
-- **A window that turns or changes its size** keeps the open session, the words not sent (also the start field's and those of "Neue Session", which go on in it), a running dictation and the line
+- **What a link opens stands beside the chat** (Alex, 29 Dec): web pages, pictures and PDFs share one pane per tab with one
+  head (`Views/PadDoc.swift`, `PadDocs` in `Core/PadState.swift`). The list folds away and comes back after it. On its side
+  the chat is left (42 %), upright the pane is on top (56 %); a grip (17 pt to see, 44 to take) moves the border, neither
+  part under 320 pt. In a narrow window the pane lies over everything, and × leads back to the chat, which was never left;
+  only a new picture opens there as on the iPhone.
+  - **Which links** (`Core/Links.swift`, the only place that decides): every http/https link of the app opens in Jeff, also
+    from sheets (they close first). Meet, Zoom and Teams, `mailto:`, `tel:`, other apps and iOS settings go out. `javascript:`,
+    `file:` and the like do nothing. In an HTML mail only a real tap opens something.
+  - **Head:** back, forward, reload at the left, then the page's title over its domain, "…" (Link kopieren, Teilen, In Safari
+    öffnen) and ×. A tap on the title makes it the address field. Under 520 pt forward and reload go into "…". A share token
+    (`?sk=`) is never shown, read out or logged; copying and sharing keep it. A picture or PDF has Teilen and × there.
+  - **Tabs** only from two on (44 pt, the front one on `T.chip` with its ×). The same link again selects its tab; a page's new
+    window is a tab; one picture or PDF at a time is one too. × in the head and Esc close the whole pane, Esc first what
+    is open in it (a question, the address field).
+  - **States:** a 2 pt ink line while loading, over the ground, never over white; a page that fails is one calm notice with
+    "Erneut versuchen" and "In Safari öffnen"; an error page with words of its own stays, with that notice at its foot. What a page
+    asks (alert, confirm, prompt) is a card over the page, not over the app: the chat stays usable. A download is a card at
+    the foot: Öffnen, Teilen, Schließen.
+  - **Picture and PDF:** two fingers or a double tap zoom; a picture has a 10 % black/white hairline. Every other file opens as
+    on the iPhone.
+  - What is shown lies in one room under the head (`stage`), so Pencil marks can lie over a page, a picture or a PDF alike.
+- **A window that turns or changes its size** keeps the open session, the words not sent (also the start field's and those of "Neue Session", which go on in it), a running dictation, the page beside it with its place and the line
   Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window what stands in the top left
   corner moves clear of the system's three window buttons, at least 8 pt away (`windowButtons()`).
-- **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the document. Holding ⌘ lists them.
-- Not there yet: a project's own page and settings, browser, Pencil marks, terminal, WhatsApp.
+- **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the pane. Holding ⌘ lists them.
+- Not there yet: a project's own page and settings, Pencil marks, terminal, WhatsApp.
 
 ## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
 

@@ -316,6 +316,7 @@ struct SessionView: View {
           UnterSheet(parentId: s.id) { k in
             if k.isSide { Task { try? await Task.sleep(for: .milliseconds(350)); btw.open = k.id } } else { openKid = k.id }
           }
+          .leavesForLinks()
         }
         .navigationDestination(item: $openKid) { SessionView(id: $0) }
         .navigationDestination(item: $toProject) { ProjectPlaceView(place: $0) }

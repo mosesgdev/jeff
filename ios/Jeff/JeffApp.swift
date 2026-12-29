@@ -58,7 +58,7 @@ struct RootView: View {
   @Environment(\.scenePhase) private var scene
   private var wants: Bool { PadLayout.wide(pad: ChatKeep.on, regular: size == .regular, width: width) }
   var body: some View {
-    Group { if wide ?? wants { PadRoot().environment(pad) } else { phone } }
+    Group { if wide ?? wants { PadRoot().environment(pad) } else { phone.modifier(PadNarrow(pad: pad, nav: nav)) } }
     .modifier(PadWindow(wide: wide ?? wants, pad: pad, nav: nav, width: $width))
     // Where Alex stands goes over first, then the layout changes.
     .onChange(of: wants, initial: true) { _, now in
@@ -98,15 +98,20 @@ struct RootView: View {
       nav.tab = t.tab
       if t == .home { router.pending = nil }
     }
+    // Narrow, the pane covers the place a tapped notice leads to (a change of layout sets both itself).
+    .onChange(of: router.pending) { if router.pending != nil { uncover() } }
+    .onChange(of: nav.go) { if nav.go != nil { uncover() } }
     .sheet(isPresented: $nav.settings) { SettingsView() }
     // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
-    .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().environment(store).environment(nav) }
+    .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().modifier(PadNarrow(pad: pad, nav: nav, calendar: true)).environment(store).environment(nav) }
     .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false } }
     // "Jeff anrufen": as soon as this window is in front (Siri's own panel is gone by then).
     .onChange(of: order.wanted && scene == .active, initial: true) { _, go in if go, order.take() { Task { await call() } } }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
   }
+
+  private func uncover() { if ChatKeep.on, !(wide ?? wants), !ChatKeep.shared.swapping { pad.docs.values.forEach { $0.close() } } }
 
   /// A conversation of its own, in no Bereich; a call that runs goes on. An open sheet closes first: under it the call's
   /// screen, and with it Auflegen, could not show.

@@ -184,7 +184,7 @@ import XCTest
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     for (u, kind) in [(try file("ansicht.png", png), PadDocs.Kind.image), (try file("ablauf.pdf", pdf), .pdf)] {
       let docs = PadDocs(), pad = PadNav(), w = UIWindow(windowScene: scene)
-      w.rootViewController = UIHostingController(rootView: Opened(file: u).padPage().environment(\.pad, true).environment(\.padDocs, docs).environment(pad).environment(Store()).environment(AppNav()).environment(GPTLive()))
+      w.rootViewController = UIHostingController(rootView: Opened(file: u).padPage().padSplit().environment(\.pad, true).environment(\.padDocs, docs).environment(pad).environment(Store()).environment(AppNav()).environment(GPTLive()))
       w.frame = CGRect(x: 0, y: 0, width: 1210, height: 834)
       w.isHidden = false
       defer { w.isHidden = true }

@@ -7,6 +7,9 @@ enum PadLayout {
   /// Below this a window gets the iPhone's layout, whatever size class the system gives it: list and chat side by side
   /// need about 320 + 380 pt.
   static let minWidth: CGFloat = 700
+  /// Below this the Kalender's head folds its tools, and below `slim` the pane's.
+  static let tight: CGFloat = 640
+  static let slim: CGFloat = 520
   /// The list's column, the same in every tab, so nothing jumps between them.
   static let list: CGFloat = 360
   /// From a list's head row to its first row or search field, the same in every tab.
@@ -22,6 +25,10 @@ extension EnvironmentValues {
   @Entry var padSide: PadSide? = nil
   /// The pane beside the chat that shows pictures and PDFs; nil = they open in Quick Look.
   @Entry var padDocs: PadDocs? = nil
+  /// The pane web links open in, also in a narrow iPad window; nil on the iPhone.
+  @Entry var padBrowser: PadDocs? = nil
+  /// The page shares its width with the pane and has little left.
+  @Entry var padTight = false
 }
 
 /// What a list column has opened beside it. `key` marks the row (a value can change while it is open: an unread count).
@@ -32,14 +39,32 @@ extension EnvironmentValues {
   func clear() { value = nil; key = nil }
 }
 
-/// The picture or PDF beside the chat, and how the room is shared.
+/// What stands beside the chat, and how the room is shared: one pane per tab, with web pages and one picture or PDF as its
+/// tabs. It belongs to PadNav, so a window that turns, narrows or grows keeps it.
 @MainActor @Observable final class PadDocs {
   enum Kind { case image, pdf }
-  private(set) var file: URL?
-  private(set) var kind: Kind = .image
+  enum Item: Identifiable {
+    case file(URL, Kind), page(WebTab)
+    var id: String { if case .page(let t) = self { t.id } else { "file" } }
+    var page: WebTab? { if case .page(let t) = self { t } else { nil } }
+    @MainActor var name: String { switch self { case .file(let u, _): u.lastPathComponent; case .page(let t): t.name } }
+  }
+  private(set) var items: [Item] = []
+  private(set) var front: String?
+  /// The address is being typed (Esc leaves it first).
+  var editing = false
   /// The chat's share of the width (beside each other), the document's share of the height (one above the other).
   var chat: CGFloat = 0.42
   var doc: CGFloat = 0.56
+  /// Out of the app: a call, mail, phone, another app, Safari. A test looks here.
+  @ObservationIgnored var outside: (URL) -> Void = { UIApplication.shared.open($0) }
+
+  var current: Item? { items.first { $0.id == front } }
+  var isOpen: Bool { current != nil }
+  var page: WebTab? { current?.page }
+  /// The picture or PDF in front.
+  var file: URL? { if case .file(let u, _) = current { u } else { nil } }
+  var kind: Kind { if case .file(_, let k) = current { k } else { .image } }
 
   static func kind(_ u: URL) -> Kind? {
     guard let h = try? FileHandle(forReadingFrom: u) else { return nil }
@@ -48,14 +73,77 @@ extension EnvironmentValues {
     guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), CGImageSourceGetCount(s) > 0 else { return nil }
     return .image
   }
-  /// Shows a downloaded file; false = not a picture or PDF (it opens as on the iPhone).
+  /// Shows a downloaded file, in the place of the one before; false = not a picture or PDF (it opens as on the iPhone).
   func show(_ u: URL) -> Bool {
     guard let k = Self.kind(u) else { return false }
-    kind = k
-    file = u
+    let new = Item.file(u, k)
+    if let i = items.firstIndex(where: { $0.id == new.id }) { items[i] = new } else { items.append(new) }
+    choose(new.id)
     return true
   }
-  func close() { file = nil }
+  /// A web page: the tab that shows it already, else a new one.
+  func open(_ u: URL) {
+    guard Links.way(u) != .never else { return }
+    if let t = items.compactMap(\.page).first(where: { $0.shows(u) }) { choose(t.id) } else { add(WebTab(u, self)) }
+  }
+  func add(_ t: WebTab) {
+    let at = items.firstIndex { $0.id == front }.map { $0 + 1 } ?? items.count
+    items.insert(.page(t), at: at)
+    choose(t.id)
+  }
+  func choose(_ id: String) {
+    if front != id { editing = false }
+    front = id
+    page?.wake()
+  }
+  func close(_ id: String) {
+    guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+    let gone = items.remove(at: i)
+    if front == id { editing = false; front = nil; if !items.isEmpty { choose(items[min(i, items.count - 1)].id) } }
+    gone.page?.shut()
+  }
+  /// The whole pane, with everything in it.
+  func close() {
+    let all = items
+    items = []; front = nil; editing = false
+    for i in all { i.page?.shut() }
+  }
+  /// Esc: first what lies over the page, then the pane.
+  func escape() {
+    if let a = page?.ask { a.answer(nil) } else if editing { editing = false } else { close() }
+  }
+
+  /// Every tapped link of the iPad app ends here (`openURL` in the environment, set by PadRoot and RootView).
+  func follow(_ u: URL) -> OpenURLAction.Result {
+    switch Links.way(u) {
+    case .inside: open(u)
+    case .outside: outside(u)
+    case .never: return .discarded
+    }
+    return .handled
+  }
+  @ObservationIgnored private(set) lazy var action = OpenURLAction { [weak self] u in self?.follow(u) ?? .discarded }
+  func safari(_ u: URL) { if let s = Links.safari(u) { outside(s) } }
+}
+
+extension View {
+  /// Links in here open in this pane.
+  func links(_ docs: PadDocs) -> some View { environment(\.openURL, docs.action).environment(\.padBrowser, docs) }
+  /// A sheet with links (iPad): one that opens in the pane closes the sheet, which would lie over it.
+  func leavesForLinks() -> some View { modifier(LeavesForLinks()) }
+}
+private struct LeavesForLinks: ViewModifier {
+  @Environment(\.padBrowser) private var docs
+  @Environment(\.dismiss) private var dismiss
+  func body(content: Content) -> some View {
+    content.transformEnvironment(\.openURL) { a in
+      guard let docs else { return }
+      a = OpenURLAction { u in
+        if Links.way(u) == .inside { dismiss() }
+        return docs.follow(u)
+      }
+    }
+  }
 }
 
 /// The two parts of a split page and the bar between them.
@@ -103,15 +191,15 @@ struct PadSplit: Equatable {
   var query = ""
   var searching = false
   /// The document panes, by tab (Esc closes the one in front).
-  var docs: [Tab: PadDocs] = [:]
+  private(set) var docs: [Tab: PadDocs] = Dictionary(uniqueKeysWithValues: Tab.allCases.map { ($0, PadDocs()) })
   /// The list is out (one choice for every tab); beside an open document it folds away until Alex takes a look.
   var list = true
   var peek = false
   /// This tab has a list beside its page.
   var hasList: Bool { tab != .jeff && tab != .kalender }
   /// … and it is folded away.
-  var listFolded: Bool { hasList && !(docs[tab]?.file != nil ? peek : list) }
-  func toggleList() { if docs[tab]?.file != nil { peek.toggle() } else { list.toggle() } }
+  var listFolded: Bool { hasList && !(docs[tab]?.isOpen == true ? peek : list) }
+  func toggleList() { if docs[tab]?.isOpen == true { peek.toggle() } else { list.toggle() } }
   /// The server has been silent for a while (PadRoot).
   var late = false
   /// Why there is nothing to show; nil once a list came, and while the first try is under way.
@@ -144,10 +232,16 @@ struct PadSplit: Equatable {
     return id
   }
 
+  /// Which of Jeff and Sessions the narrow window's first tab stands for.
+  private var home = Tab.sessions
+  /// The pane of the place shown in a narrow window.
+  func narrow(_ nav: AppNav, calendar: Bool) -> PadDocs { docs[calendar ? .kalender : [1: .eingang, 2: .buzz, 3: .mail][nav.tab] ?? home]! }
+
   /// The window got narrow: the iPhone's layout takes over where this one stands. `openSession`: the session really in
   /// front (a pushed Unter-Session).
   func toPhone(_ nav: AppNav, _ router: PushRouter, _ store: Store, openSession: String?) {
     nav.side = false
+    home = tab == .jeff ? .jeff : .sessions
     nav.calendar = tab == .kalender
     nav.tab = [.eingang: 1, .buzz: 2, .mail: 3][tab] ?? 0
     nav.ein.toPhone(front: tab == .eingang)
@@ -182,6 +276,8 @@ struct PadSplit: Equatable {
     nav.calendar = false
     nav.go = nil
     guard tab == .sessions else { return }
+    // What is open goes with him when he goes on in the other of the two.
+    defer { if tab != home, tab == .jeff || tab == .sessions, docs[home]!.isOpen { let d = docs[home]; docs[home] = docs[tab]; docs[tab] = d } }
     if let id = openSession { session(id, store, nav) }
     // Jeff's chat was open; else the start page (its field keeps the words), or the chosen Bereich beside its list.
     else if front?.hasPrefix("jeff:") == true { ask() }

@@ -20,6 +20,7 @@ struct PadRoot: View {
         ForEach(PadNav.Tab.allCases, id: \.self) { t in
           Tab(value: t) {
             page(t).environment(\.tabShown, pad.tab == t)
+              .environment(\.padDocs, pad.docs[t]).links(pad.docs[t]!)
               .background { NoTabBar() }.ignoresSafeArea(.container, edges: .top)
               .toolbar(.hidden, for: .tabBar)
           }
@@ -63,10 +64,10 @@ struct PadRoot: View {
 
   @ViewBuilder private func page(_ t: PadNav.Tab) -> some View {
     switch t {
-    case .jeff: PadStart()
+    case .jeff: PadStart().padSplit()
     case .sessions: PadSessions()
     case .eingang: EingangView()
-    case .kalender: KalenderScreen()
+    case .kalender: KalenderScreen().padSplit()
     case .buzz: BuzzView()
     case .mail: MailView()
     }
@@ -106,7 +107,7 @@ struct PadWindow: ViewModifier {
   }
 }
 
-/// The keyboard on an iPad, in both layouts: Cmd-N, Cmd-F, Cmd-1 to 6, Cmd-Return sends, Esc closes the document. Holding
+/// The keyboard on an iPad, in both layouts: Cmd-N, Cmd-F, Cmd-1 to 6, Cmd-Return sends, Esc closes the pane. Holding
 /// Cmd lists them.
 struct PadKeys: View {
   let wide: Bool
@@ -118,7 +119,8 @@ struct PadKeys: View {
       if wide { Button("Sessions suchen") { pad.search() }.keyboardShortcut("f") }
       // These two belong to a page; up here they work wherever the cursor stands, like the others.
       Button("Senden") { ChatKeep.shared.sendTick.n += 1 }.keyboardShortcut(.return)
-      if wide, let d = pad.docs[pad.tab], d.file != nil { Button("Dokument schließen") { d.close() }.keyboardShortcut(.escape, modifiers: []) }
+      let d = wide ? pad.docs[pad.tab]! : pad.narrow(nav, calendar: nav.calendar)
+      if d.isOpen { Button("Nebenbereich schließen") { d.escape() }.keyboardShortcut(.escape, modifiers: []) }
       ForEach(PadNav.Tab.allCases, id: \.self) { t in
         Button(t.name) { go(t) }.keyboardShortcut(KeyEquivalent(Character("\(t.rawValue + 1)")))
       }
@@ -189,8 +191,10 @@ extension View {
       // A project's page beside the list (Bereich.swift) opens its meetings.
       .navigationDestination(for: MeetingRow.self) { MeetingView(meeting: $0) }
   }
-  /// A page beside a list: with the document pane, without the system's bar.
+  /// A page beside a list: without the system's bar.
   func padPage() -> some View { modifier(PadPage()) }
+  /// With room for the pane (Views/PadDoc.swift), around everything the tab pushes: a page that comes or goes leaves it alone.
+  func padSplit() -> some View { modifier(PadBeside()) }
   /// A small iPad window has its three round window buttons in the top left corner: what stands there moves clear of
   /// them (`fit`: a whole row gives way by its width). Nothing on the iPhone.
   @ViewBuilder func windowButtons(fit: Bool = false) -> some View {
@@ -221,27 +225,36 @@ private struct RowInset: ViewModifier {
 }
 
 private struct PadPage: ViewModifier {
+  func body(content: Content) -> some View {
+    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(T.ground.ignoresSafeArea())
+      .toolbar(.hidden, for: .navigationBar)
+  }
+}
+
+/// A tab's page (with everything it pushes) and the pane beside or above it.
+private struct PadBeside: ViewModifier {
   @Environment(PadNav.self) private var pad: PadNav?
   @Environment(\.padDocs) private var docs
   @Environment(\.accessibilityReduceMotion) private var still
   func body(content: Content) -> some View {
     GeometryReader { g in
-      let s = PadSplit.of(g.size, beside: pad?.beside ?? true, open: docs?.file != nil, chat: docs?.chat ?? 0, doc: docs?.doc ?? 0)
+      let beside = pad?.beside ?? true, open = docs?.isOpen == true
+      let s = PadSplit.of(g.size, beside: beside, open: open, chat: docs?.chat ?? 0, doc: docs?.doc ?? 0)
       ZStack(alignment: .topLeading) {
         // Always in the same place of the tree, so a pane that opens or a turned iPad never rebuilds the chat.
-        content.frame(width: s.chat.width, height: s.chat.height).offset(x: s.chat.minX, y: s.chat.minY)
-        if let docs, let file = docs.file {
-          PadDocPane(file: file, kind: docs.kind) { docs.close() }
+        content.environment(\.padTight, open && s.chat.width < PadLayout.tight)
+          .frame(width: s.chat.width, height: s.chat.height).offset(x: s.chat.minX, y: s.chat.minY)
+        if let docs, docs.isOpen {
+          PadPane(docs: docs)
             .frame(width: s.doc.width, height: s.doc.height).offset(x: s.doc.minX, y: s.doc.minY)
             .transition(.opacity)
-          PadGrip(docs: docs, beside: pad?.beside ?? true, size: g.size)
+          PadGrip(docs: docs, beside: beside, size: g.size)
             .frame(width: s.grip.width, height: s.grip.height).offset(x: s.grip.minX, y: s.grip.minY)
         }
       }
-      .animation(still ? nil : .snappy(duration: 0.25), value: docs?.file == nil)
+      .animation(still ? nil : .snappy(duration: 0.25), value: open)
     }
-    .background(T.ground.ignoresSafeArea())
-    .toolbar(.hidden, for: .navigationBar)
   }
 }
 

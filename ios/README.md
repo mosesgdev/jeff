@@ -138,17 +138,26 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
   the frame of `Views/PadFrame.swift` (bar, head rows, columns), else the iPhone's. Chats, lists, store and server calls are shared; views ask
   `@Environment(\.pad)`, never the device.
 - **Files:** `Views/PadSessions.swift` (sessions of one Bereich by project), `Views/PadEingang.swift` (rows left, card right; which item is chosen:
-  `Core/EinNav.swift`, tested in `JeffTests/EinNavTests.swift`), `Views/PadDoc.swift` (picture or PDF beside
+  `Core/EinNav.swift`, tested in `JeffTests/EinNavTests.swift`), `Views/PadDoc.swift` (web page, picture or PDF beside
   the chat), `Core/PadState.swift` (state and rules, tested in `JeffTests/PadTests.swift`; the frame's edges are
   measured in `JeffTests/PadFrameTests.swift`), `Views/PadKeep.swift` (draft,
   dictation and place in the transcript survive a change of layout).
+- **Browser:** `Core/Links.swift` decides where a link goes (`.links(docs)` puts that into the environment of each tab),
+  `Core/WebTab.swift` is one page with its `WKWebView`, which outlives every layout. It has a persistent store of its own
+  (`WKWebsiteDataStore(forIdentifier:)`): the default one shares its cookies with `HTTPCookieStorage.shared`, where the device
+  token is. No script handlers, no Jeff headers, no other User-Agent. Widgets and HTML mails keep their own, non-persistent
+  views. At most three pages behind the front ones stay loaded, the others come back from `interactionState`. The server's
+  `browser.cmd` is for the Mac: the iPad ignores it. Google may refuse a sign-in inside an app; claude.ai also offers Apple
+  and a code by mail. `NSAllowsArbitraryLoadsInWebContent` lets pages (not the app) load plain http.
+  Tests: `JeffTests/PadWebTests.swift` against `FakeWeb.swift`. A link inside a text cannot be tapped from there (they
+  check its target); tap it in the Simulator.
 - **One window:** store, chat, GPT Live, dictation and the tapped notice are app-wide, so a second window would fight over
   them (`UIApplicationSupportsMultipleScenes: false`). The one window can have any size.
 - **Notices:** each device registers its own token and reports its own presence (`ipad` / `iphone`); neither replaces the other.
 - **Simulator:** an iPad needs its own (`xcrun simctl create`). `PadTests` run on an iPhone simulator too.
   Any launch without `-serverURL` (the test host, a tool that reopens the app) goes to the real server: set it once with
   `xcrun simctl spawn <id> defaults write dev.mosesgdev.jeff serverURL http://127.0.0.1:<port>`.
-- Not there yet: a project's own page and settings, browser, Pencil marks, terminal.
+- Not there yet: a project's own page and settings, Pencil marks, terminal.
 
 ## Local configuration
 

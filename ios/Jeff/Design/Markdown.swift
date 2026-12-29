@@ -62,6 +62,8 @@ struct MarkdownText: View {
       a[run.range].underlineStyle = .single
       a[run.range].foregroundColor = T.ink
     }
+    // The iPad's rule: a share token never shows (Core/Links.swift).
+    if ChatKeep.on { a = Links.hideTokens(a) }
     // Inline code (`~/Downloads/…`): monospaced on a light surface, so paths read as paths.
     for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
       a[run.range].font = .system(.body, design: .monospaced)
@@ -244,15 +246,14 @@ struct MediaFile: View {
     .contentShape(Rectangle())
   }
 
-  private func open() {
-    Task {
-      guard let (tmp, res) = try? await API.uploads.download(from: url), ((res as? HTTPURLResponse)?.statusCode ?? 0) == 200 else { return }
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)")
-      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      let dest = dir.appendingPathComponent(name)
-      guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { return }
-      preview = dest
-    }
+  private func open() { Task { if let f = await Self.fetch(url, name: name) { preview = f } } }
+  /// A file from Jeff's server, on this device under its own name.
+  static func fetch(_ url: URL, name: String) async -> URL? {
+    guard let (tmp, res) = try? await API.uploads.download(from: url), ((res as? HTTPURLResponse)?.statusCode ?? 0) == 200 else { return nil }
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let dest = dir.appendingPathComponent(name)
+    return (try? FileManager.default.moveItem(at: tmp, to: dest)) == nil ? nil : dest
   }
 }
 
@@ -297,7 +298,7 @@ private struct DocPreview: ViewModifier {
   func body(content: Content) -> some View {
     content
       .quickLookPreview(ql)
-      .sheet(item: md) { u in MarkdownDocSheet(file: u) }
+      .sheet(item: md) { u in MarkdownDocSheet(file: u).leavesForLinks() }
       .onChange(of: file) { if let pane, let f = file, pane.show(f) { file = nil } }
   }
 }

@@ -204,6 +204,7 @@ struct MailThreadView: View {
           .navigationTitle(m.sender).navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { html = nil } } }
       }
+      .leavesForLinks()
     }
     .task {
       starred = thread.starred == 1
@@ -236,6 +237,31 @@ struct MailThreadView: View {
 
   private func label(_ add: [String], _ remove: [String]) {
     Task { try? await API.post("/api/mail/\(API.esc(thread.box))/thread/\(API.esc(thread.id))/labels", ["add": add, "remove": remove]) }
+  }
+}
+
+/// An attachment. On the iPad Jeff fetches it himself and it opens beside the mail: another browser is not paired.
+private struct MailFile: View {
+  let name: String
+  let url: URL
+  @Environment(\.padBrowser) private var pad
+  @State private var file: URL?
+  @State private var busy = false
+  @State private var bad = false
+  var body: some View {
+    if pad == nil { Link(destination: url) { chip(name) } }
+    else {
+      Button {
+        busy = true; bad = false
+        Task { file = await MediaFile.fetch(url, name: name.replacingOccurrences(of: "/", with: "-")); bad = file == nil; busy = false }
+      } label: { chip(bad ? "\(name) · nicht erreichbar" : name).opacity(busy ? 0.5 : 1) }
+        .buttonStyle(.plain).disabled(busy).docPreview($file)
+        .accessibilityValue(busy ? "Lädt" : "")
+    }
+  }
+  private func chip(_ text: String) -> some View {
+    Label(text, systemImage: "paperclip").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
+      .padding(.horizontal, T.padCtl).padding(.vertical, T.s2).background(T.field, in: Capsule())
   }
 }
 
@@ -273,10 +299,7 @@ struct MessageCard: View {
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: T.gap) {
               ForEach(files, id: \.part) { f in
-                Link(destination: API.url("/api/mail/\(API.esc(box))/att/\(API.esc(message.id))/\(API.esc(f.part))?inline=1")) {
-                  Label(f.name ?? "Anhang", systemImage: "paperclip").font(T.meta).foregroundStyle(T.ink).lineLimit(1)
-                    .padding(.horizontal, T.padCtl).padding(.vertical, T.s2).background(T.field, in: Capsule())
-                }
+                MailFile(name: f.name ?? "Anhang", url: API.url("/api/mail/\(API.esc(box))/att/\(API.esc(message.id))/\(API.esc(f.part))?inline=1"))
               }
             }
           }
@@ -303,7 +326,7 @@ struct MessageCard: View {
       var link = AttributedString(raw.count > 40 ? "↗ " + (url.host()?.replacingOccurrences(of: "www.", with: "") ?? "Link") : raw)
       link.link = url
       link.underlineStyle = .single
-      out += link
+      out += ChatKeep.on ? Links.hideTokens(link) : link
       cursor = r.upperBound
     }
     out += AttributedString(String(s[cursor...]))
@@ -363,13 +386,16 @@ struct MailReply: View {
   }
 }
 
-/// The mail as its sender designed it (server-sanitised HTML), in a web view that carries the device cookie.
+/// The mail as its sender designed it (server-sanitised HTML), in a web view that carries the device cookie. On the iPad it
+/// shows that one document and nothing else: a tapped link goes where every link goes, without the cookie.
 struct MailHTML: UIViewRepresentable {
   let url: URL
+  func makeCoordinator() -> Gate { Gate(url) }
   func makeUIView(context: Context) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
     let web = WKWebView(frame: .zero, configuration: config)
+    if context.environment.padBrowser != nil { context.coordinator.guards(web) }
     let cookies = HTTPCookieStorage.shared.cookies(for: url) ?? []
     Task { @MainActor in
       for c in cookies { await config.websiteDataStore.httpCookieStore.setCookie(c) }
@@ -377,7 +403,40 @@ struct MailHTML: UIViewRepresentable {
     }
     return web
   }
-  func updateUIView(_ web: WKWebView, context: Context) {}
+  func updateUIView(_ web: WKWebView, context: Context) { let e = context.environment; context.coordinator.open = { e.openURL($0) } }
+
+  @MainActor final class Gate: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
+    private let url: URL
+    var open: (URL) -> Void = { _ in }
+    private var touched = Date.distantPast
+    init(_ u: URL) { url = u }
+    func guards(_ web: WKWebView) {
+      web.navigationDelegate = self
+      web.uiDelegate = self
+      web.allowsLinkPreview = false
+      let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+      tap.cancelsTouchesInView = false
+      tap.delegate = self
+      web.addGestureRecognizer(tap)
+    }
+    @objc func tapped() { touched = Date() }
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+    private func follow(_ a: WKNavigationAction) {
+      guard a.navigationType == .linkActivated, Date().timeIntervalSince(touched) < 2, let u = a.request.url else { return }
+      touched = .distantPast
+      open(u)
+    }
+    func webView(_: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
+      guard a.targetFrame != nil else { follow(a); return .cancel }
+      if a.targetFrame?.isMainFrame == false { return a.navigationType == .linkActivated ? .cancel : .allow }
+      let u = a.request.url
+      // The mail itself, and a jump inside it.
+      if u == url || u?.absoluteString.hasPrefix(url.absoluteString + "#") == true { return .allow }
+      follow(a)
+      return .cancel
+    }
+    func webView(_: WKWebView, createWebViewWith _: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures _: WKWindowFeatures) -> WKWebView? { nil }
+  }
 }
 
 /// Inside the Eingang a back button before the bubble; as a tab the app frame (head, capsule, plus). The bubble's

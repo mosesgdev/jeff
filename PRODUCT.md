@@ -148,8 +148,9 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   Eingang and the Bereich switch left, search middle, modules and user menu right. The rail is the second form per
   device (⌘⇧S), collapsed (64px); its open form (200px) never appears in mockups, artifacts or screenshots.
 - The iOS app runs on iPhone and iPad (Alex, 28 Dec). On the iPad the places are tabs on top (Jeff, Sessions, Eingang,
-  Kalender, Buzz, Mail), with a list and what it opened side by side; pictures and PDFs open beside the chat. Both get their
-  notices at the same time. `DESIGN.md` §12 "iPad".
+  Kalender, Buzz, Mail), with a list and what it opened side by side; links, artifacts, pictures and PDFs open
+  beside the chat, inside Jeff (Alex, 29 Dec); calls (Meet, Zoom), mail addresses and other apps open outside. On the iPhone links
+  open as before. Both get their notices at the same time. `DESIGN.md` §12 "iPad".
 - **iPhone, one simple start page (Alex, 29 Dec: "muss viel simpler werden", like Claude).** The first tab greets Alex, shows at
   most one thing that counts now (Braucht dich before Termin before Zusage), one line "Heute" and one line "Sessions", and Jeff's
   field at the foot. Only Jeff, Eingang, Buzz and Mail stand in the navigation. Everything else is in the Seitenleiste (Jeffs Chat,

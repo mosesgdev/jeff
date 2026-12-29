@@ -604,7 +604,7 @@ struct MineBubble<Content: View>: View {
 }
 
 /// Plain text with tappable, underlined links.
-func linkified(_ s: String) -> AttributedString {
+@MainActor func linkified(_ s: String) -> AttributedString {
   var a = AttributedString(s)
   guard let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return a }
   for m in det.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
@@ -613,7 +613,7 @@ func linkified(_ s: String) -> AttributedString {
     a[lo..<hi].link = url
     a[lo..<hi].underlineStyle = .single
   }
-  return a
+  return ChatKeep.on ? Links.hideTokens(a) : a
 }
 
 /// Hairline – calendar glyph with the day – "Heute" / "Gestern" / the date – hairline.

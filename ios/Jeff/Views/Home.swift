@@ -378,7 +378,7 @@ struct JeffChatView: View {
     .navigationDestination(item: $openKid) { SessionView(id: $0) }
     .buzzChat()
     .navigationDestination(item: $toProject) { ProjectPlaceView(place: $0) }
-    .sheet(isPresented: $artifacts) { if let id = chat.sessionId { UnterSheet(parentId: id, open: { _ in }, onlyArtifacts: true) } }
+    .sheet(isPresented: $artifacts) { if let id = chat.sessionId { UnterSheet(parentId: id, open: { _ in }, onlyArtifacts: true).leavesForLinks() } }
     .task(id: "\(chat.sessionId ?? "")|\(session?.stateAt ?? 0)") { if let id = chat.sessionId { await store.loadSessionArtifacts(id) } }
     .sheet(isPresented: $actions) {
       ActionSheet(

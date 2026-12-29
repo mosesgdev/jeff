@@ -1,30 +1,379 @@
-// A picture or PDF from a chat beside it (iPad, DESIGN.md §12 "iPad"): zoom with two fingers or a double tap, a grip
-// between the two that can be dragged, × or Esc closes it. Every other file opens in Quick Look as on the iPhone.
+// What stands beside a chat (iPad, DESIGN.md §12 "iPad"): web pages (Core/WebTab.swift), a picture or a PDF, in one pane
+// with one head. A picture zooms with two fingers or a double tap; the grip between the two can be dragged; × or Esc closes
+// the pane. Every other file opens in Quick Look as on the iPhone.
 import PDFKit
+import QuickLook
 import SwiftUI
+import WebKit
 
-struct PadDocPane: View {
-  let file: URL
-  let kind: PadDocs.Kind
-  let close: () -> Void
+struct PadPane: View {
+  let docs: PadDocs
+  /// Over the whole of a narrow window.
+  var full = false
+  @State private var width: CGFloat = 0
+  @FocusState private var typing: Bool
+  @State private var address = ""
+
   var body: some View {
+    let slim = width > 0 && width < PadLayout.slim, tab = docs.page
     VStack(spacing: 0) {
-      PadHeadRow(name: "doc") {} title: {
-        Text(file.lastPathComponent).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
-          .accessibilityAddTraits(.isHeader)
+      PadHeadRow(name: "doc") {
+        if let tab { WebSteps(tab: tab, slim: slim) }
+      } title: {
+        title(tab)
       } trail: {
-        ShareLink(item: file) { RoundIcon(icon: "square.and.arrow.up") }.buttonStyle(.plain).accessibilityLabel("Teilen")
-        RoundButton(icon: "xmark", label: "Schließen", action: close)
+        if let tab { WebMenu(tab: tab, docs: docs, slim: slim) }
+        else if let f = docs.file { ShareLink(item: f) { RoundIcon(icon: "square.and.arrow.up") }.buttonStyle(.plain).accessibilityLabel("Teilen") }
+        RoundButton(icon: "xmark", label: "Schließen") { docs.close() }
       }
-      Group {
-        switch kind {
-        case .image: ZoomImage(file: file)
-        case .pdf: PDFPages(file: file)
+      .modifier(ClearOfButtons(on: full))
+      if docs.items.count > 1 { PadTabRow(docs: docs) }
+      stage
+        .overlay(alignment: .top) { if let tab { WebBar(tab: tab) } }
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .background(T.surface.ignoresSafeArea(edges: full ? .all : .bottom))
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(.escape) { docs.escape() }
+  }
+
+  /// Everything the pane shows lies in this one room, under its head: marks drawn over a page, a picture or a PDF would be
+  /// one more layer here.
+  @ViewBuilder private var stage: some View {
+    ZStack {
+      switch docs.current {
+      case .page(let t): WebPage(tab: t, docs: docs).id(t.id)
+      case .file(let u, .image): ZoomImage(file: u).accessibilityLabel(u.lastPathComponent)
+      case .file(let u, .pdf): PDFPages(file: u).accessibilityLabel(u.lastPathComponent)
+      case nil: Color.clear
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .padProbe("doc.stage")
+  }
+
+  @ViewBuilder private func title(_ tab: WebTab?) -> some View {
+    if let tab, docs.editing {
+      TextField("Adresse oder Suche", text: $address)
+        .font(T.ui).foregroundStyle(T.ink).focused($typing)
+        .keyboardType(.webSearch).textContentType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
+        .padding(.horizontal, T.padCtl).frame(height: T.composerSide).background(T.chip, in: Capsule())
+        .onAppear {
+          address = Links.shown(tab.url?.absoluteString ?? "")
+          typing = true
+          // Ready to be typed over, as in Safari.
+          Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+        }
+        .onChange(of: typing) { if !typing { docs.editing = false } }
+        .onSubmit { go(tab) }
+        .accessibilityLabel("Adresse")
+    } else if let tab {
+      Button { docs.editing = true } label: {
+        PadHead(title: tab.name, sub: tab.name == tab.host || tab.host.isEmpty ? nil : Text(tab.host))
+          // The whole room between the buttons, also under a short title.
+          .frame(maxWidth: .infinity, minHeight: T.round, alignment: .leading).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Adresse ändern")
+    } else {
+      Text(docs.file?.lastPathComponent ?? "").font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).truncationMode(.middle)
+        .accessibilityAddTraits(.isHeader)
+    }
+  }
+  private func go(_ tab: WebTab) {
+    docs.editing = false
+    // Unchanged it is the page itself: its token is not in the field, and must not get lost.
+    if address == Links.shown(tab.url?.absoluteString ?? "") { tab.retry(); return }
+    guard let u = Links.typed(address) else { return }
+    if Links.way(u) == .outside, !Links.meeting(u) { docs.outside(u) } else { tab.load(u) }
+  }
+}
+
+/// In a narrow window the head has the window's own three buttons in its corner: the whole row gives way.
+private struct ClearOfButtons: ViewModifier {
+  let on: Bool
+  func body(content: Content) -> some View { if on { content.windowButtons(fit: true) } else { content } }
+}
+
+/// A narrow iPad window: the same pane over everything, and links lead into it. On the iPhone the view itself.
+struct PadNarrow: ViewModifier {
+  let pad: PadNav
+  let nav: AppNav
+  var calendar = false
+  @Environment(\.accessibilityReduceMotion) private var still
+  func body(content: Content) -> some View {
+    if ChatKeep.on {
+      let docs = pad.narrow(nav, calendar: calendar)
+      content.links(docs)
+        .accessibilityHidden(docs.isOpen)
+        // Over the page, not presented: the chat under it is never left, so a dictation there goes on.
+        .overlay {
+          if docs.isOpen {
+            // Modal for VoiceOver: hiding the content alone leaves the pages of a navigation stack readable.
+            PadPane(docs: docs, full: true).accessibilityAddTraits(.isModal).transition(.opacity)
+              .onAppear { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+          }
+        }
+        .animation(still ? nil : .easeOut(duration: 0.2), value: docs.isOpen)
+    } else { content }
+  }
+}
+
+/// The pane's tabs, from two on.
+private struct PadTabRow: View {
+  let docs: PadDocs
+  @Environment(\.accessibilityReduceMotion) private var still
+  @State private var width: CGFloat = 0
+  var body: some View {
+    ScrollViewReader { scroller in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: T.gapDense) {
+          ForEach(docs.items) { i in tab(i, on: i.id == docs.front).id(i.id) }
+        }
+        .padding(.horizontal, T.padCtlSm)
+      }
+      .onChange(of: docs.front, initial: true) { if let f = docs.front { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(f) } } }
+      // A window made smaller must not cut off the tab in front.
+      .onChange(of: width) { if let f = docs.front { scroller.scrollTo(f) } }
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+    .frame(height: T.round)
+    .padProbe("doc.tabs")
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Offene Seiten")
+  }
+  private func tab(_ i: PadDocs.Item, on: Bool) -> some View {
+    HStack(spacing: 0) {
+      Button { docs.choose(i.id) } label: {
+        Text(i.name).font(T.ui.weight(on ? .semibold : .regular)).foregroundStyle(on ? T.ink : T.ink2).lineLimit(1).truncationMode(.tail)
+          .frame(maxWidth: 180).fixedSize(horizontal: true, vertical: false)
+          .padding(.leading, T.padCtl).padding(.trailing, on ? 0 : T.padCtl)
+          .frame(height: T.round).contentShape(Rectangle())
+      }
+      .accessibilityAddTraits(on ? .isSelected : [])
+      .accessibilityAction(named: "Schließen") { docs.close(i.id) }
+      if on {
+        Button { docs.close(i.id) } label: {
+          Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink2).frame(width: T.s8 + T.s2, height: T.round).contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(i.name) schließen")
+      }
+    }
+    .buttonStyle(PillPress())
+    .background { if on { Capsule().fill(T.chip).padding(.vertical, T.s15) } }
+    .contentShape(.hoverEffect, Capsule().inset(by: T.s15)).hoverEffect(.highlight)
+    .contextMenu { Button("Schließen", systemImage: "xmark") { docs.close(i.id) } }
+  }
+}
+
+// MARK: - A web page
+
+private struct WebStep: View {
+  let label: String, icon: String
+  var off = false
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(off ? T.ink4 : T.ink)
+        .frame(width: T.round, height: T.round).contentShape(Rectangle())
+    }
+    .buttonStyle(ComposerPress()).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).disabled(off).accessibilityLabel(label)
+  }
+}
+
+private struct WebSteps: View {
+  let tab: WebTab
+  let slim: Bool
+  var body: some View {
+    // The first glyph stands on the page margin, its hit area reaches past it.
+    HStack(spacing: 0) {
+      WebStep(label: "Zurück", icon: "chevron.left", off: !tab.canBack && !tab.behind) { tab.back() }
+      if !slim {
+        WebStep(label: "Vor", icon: "chevron.right", off: !tab.canForward) { tab.forward() }
+        WebStep(label: "Neu laden", icon: "arrow.clockwise") { tab.retry() }
+      }
+    }
+    .padding(.leading, -T.gapBar)
+  }
+}
+
+private struct WebMenu: View {
+  let tab: WebTab
+  let docs: PadDocs
+  let slim: Bool
+  var body: some View {
+    Menu {
+      if slim {
+        Button("Vor", systemImage: "chevron.right") { tab.forward() }.disabled(!tab.canForward)
+        Button("Neu laden", systemImage: "arrow.clockwise") { tab.retry() }
+        Divider()
+      }
+      if let u = tab.url {
+        Button("Link kopieren", systemImage: "doc.on.doc") { UIPasteboard.general.string = u.absoluteString }
+        // Its name instead of the address: the sheet would show the token.
+        ShareLink(item: u, preview: SharePreview(tab.name)) { Label("Teilen", systemImage: "square.and.arrow.up") }
+        Button("In Safari öffnen", systemImage: "safari") { docs.safari(u) }
+      }
+    } label: { RoundIcon(icon: "ellipsis") }
+      .buttonStyle(.plain).accessibilityLabel("Mehr")
+  }
+}
+
+/// The line under the head while a page loads.
+private struct WebBar: View {
+  let tab: WebTab
+  @Environment(\.accessibilityReduceMotion) private var still
+  var body: some View {
+    let on = tab.loading && tab.failure == nil
+    ZStack {
+      if on {
+        GeometryReader { g in
+          Rectangle().fill(T.ink).frame(width: g.size.width * max(0.06, tab.progress))
+            .animation(still ? nil : .easeOut(duration: 0.25), value: tab.progress)
+        }
+        .accessibilityElement().accessibilityLabel("Seite lädt")
+        .transition(.opacity)
+      }
+    }
+    .frame(height: T.s05).animation(.easeOut(duration: 0.2), value: on)
+    .allowsHitTesting(false)
+  }
+}
+
+/// The page and what may lie over it: its ground until it paints, a failure, a question, a file.
+private struct WebPage: View {
+  let tab: WebTab
+  let docs: PadDocs
+  @State private var look: URL?
+  @Environment(\.accessibilityReduceMotion) private var still
+  var body: some View {
+    let rise = AnyTransition.opacity.combined(with: .offset(y: still ? 0 : T.s2))
+    ZStack {
+      WebStage(tab: tab).ignoresSafeArea(.container, edges: .bottom)
+        .accessibilityHidden(tab.failure != nil || tab.ask != nil)
+      if !tab.painted || tab.failure != nil { T.surface.ignoresSafeArea(edges: .bottom) }
+      if let f = tab.failure { fail(f) }
+    }
+    .overlay(alignment: tab.painted ? .bottom : .center) {
+      VStack(spacing: T.gap) {
+        if let c = tab.code, tab.failure == nil { note(WebFail.http(c, tab.host), icon: "exclamationmark.triangle") { again; outside }.transition(rise) }
+        if let f = tab.file { fileNote(f).transition(rise) }
+      }
+      .padding(T.pad)
+      .animation(.easeOut(duration: 0.2), value: tab.code).animation(.easeOut(duration: 0.2), value: tab.file == nil)
+    }
+    .overlay { if let a = tab.ask { WebQuestion(ask: a).id(ObjectIdentifier(a)).transition(.opacity) } }
+    .animation(.easeOut(duration: 0.15), value: tab.ask == nil)
+    .animation(.easeOut(duration: 0.15), value: tab.painted)
+    .quickLookPreview($look)
+  }
+
+  private var again: some View { Button("Erneut versuchen") { tab.retry() }.buttonStyle(PillButtonStyle()) }
+  @ViewBuilder private var outside: some View {
+    if let u = tab.url { Button("In Safari öffnen") { docs.safari(u) }.buttonStyle(PillButtonStyle(primary: false)) }
+  }
+  private func fail(_ f: WebFail) -> some View {
+    VStack(alignment: .leading, spacing: T.gap) {
+      Image(systemName: f.icon).font(.title2).foregroundStyle(T.ink2).accessibilityHidden(true)
+      Text(f.title(tab.host)).font(T.section).foregroundStyle(T.ink).accessibilityAddTraits(.isHeader)
+      Text(f.text).font(T.ui).foregroundStyle(T.ink2)
+      FlowRow(spacing: T.gap) { again; outside }.padding(.top, T.s2)
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(T.s6).frame(maxWidth: 420, alignment: .leading)
+    .padProbe("doc.fail")
+  }
+
+  private func note<B: View>(_ text: String, icon: String, @ViewBuilder _ buttons: () -> B) -> some View {
+    VStack(alignment: .leading, spacing: T.gapBar) {
+      Label { Text(text).lineLimit(3) } icon: { Image(systemName: icon).foregroundStyle(T.ink2) }
+        .font(T.ui.weight(.medium)).foregroundStyle(T.ink)
+      FlowRow(spacing: T.gap) { buttons() }
+    }
+    .padding(T.padCard).frame(maxWidth: 420, alignment: .leading)
+    .background(T.lift, in: RoundedRectangle(cornerRadius: T.startCard, style: .continuous))
+    .shadow(color: .black.opacity(0.16), radius: 16, y: 4)
+    .padProbe("doc.note")
+  }
+  @ViewBuilder private func fileNote(_ f: WebFile) -> some View {
+    if f.failed {
+      note("\(f.name) wurde nicht geladen", icon: "exclamationmark.triangle") {
+        if f.request != nil { Button("Erneut versuchen") { tab.retryFile() }.buttonStyle(PillButtonStyle()) }
+        outside
+        Button("Schließen") { tab.dropFile() }.buttonStyle(PillButtonStyle(primary: false))
+      }
+    } else if let u = f.file {
+      note(f.name, icon: "doc") {
+        Button("Öffnen") { if !docs.show(u) { look = u } }.buttonStyle(PillButtonStyle())
+        ShareLink(item: u) { Text("Teilen") }.buttonStyle(PillButtonStyle(primary: false))
+        Button("Schließen") { tab.dropFile() }.buttonStyle(PillButtonStyle(primary: false))
+      }
+    } else {
+      note(f.part > 0 ? "\(f.name) lädt, \(Int(f.part * 100)) %" : "\(f.name) lädt", icon: "arrow.down.circle") {
+        Button("Abbrechen") { tab.dropFile() }.buttonStyle(PillButtonStyle(primary: false))
+      }
+      .monospacedDigit()
+    }
+  }
+}
+
+/// alert, confirm and prompt, and "wants to open another app": over the page, never over the app.
+private struct WebQuestion: View {
+  @Bindable var ask: WebAsk
+  @FocusState private var typing: Bool
+  @State private var wordsHeight: CGFloat = 0
+  var body: some View {
+    ZStack {
+      Color.black.opacity(0.3).ignoresSafeArea(edges: .bottom)
+      VStack(alignment: .leading, spacing: T.gapBar) {
+        Text(ask.kind == .app ? "\(site) will eine andere App öffnen" : "\(site) sagt").font(ask.kind == .app ? T.section : T.meta)
+          .foregroundStyle(ask.kind == .app ? T.ink : T.ink2).accessibilityAddTraits(.isHeader)
+        if !ask.text.isEmpty {
+          // As tall as its words; a long text scrolls.
+          ScrollView { words.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 } }
+            .frame(maxHeight: min(wordsHeight, 280)).scrollBounceBehavior(.basedOnSize)
+        }
+        if ask.kind == .prompt {
+          TextField("Antwort", text: $ask.field).font(T.body).focused($typing).submitLabel(.done).onSubmit { ask.answer(ask.field) }
+            .padding(.horizontal, T.padCtl).frame(height: T.round).background(T.liftCard, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
+            .onAppear { typing = true }
+        }
+        HStack(spacing: T.gap) {
+          Spacer(minLength: 0)
+          if ask.kind != .alert { Button("Abbrechen") { ask.answer(nil) }.buttonStyle(PillButtonStyle(primary: false)) }
+          Button(ask.kind == .app ? "Öffnen" : "OK") { ask.answer(ask.field) }.buttonStyle(PillButtonStyle())
         }
       }
-      .accessibilityLabel(file.lastPathComponent)
+      .padding(T.s6).frame(maxWidth: 360)
+      .background(T.lift, in: RoundedRectangle(cornerRadius: T.startCard, style: .continuous))
+      .padding(T.pad)
+      .padProbe("doc.ask")
     }
-    .background(T.surface.ignoresSafeArea(edges: .bottom))
+    .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+  }
+  private var site: String { ask.host.isEmpty ? "Die Seite" : ask.host }
+  private var words: some View { Text(ask.text).font(T.body).foregroundStyle(T.ink).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// Holds the tab's own web view, which outlives every layout. The holder that came on screen last has it: while the window
+/// changes its layout the old one is still there for a moment, and must not take it back.
+private struct WebStage: UIViewRepresentable {
+  let tab: WebTab
+  func makeUIView(context: Context) -> Holder { Holder(tab) }
+  func updateUIView(_ v: Holder, context: Context) { v.put() }
+
+  final class Holder: UIView {
+    private let tab: WebTab
+    init(_ t: WebTab) { tab = t; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { tab.holder = self; tab.wake(); put() } }
+    func put() {
+      guard tab.holder === self, let w = tab.web, w.superview !== self else { return }
+      w.frame = bounds
+      w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      addSubview(w)
+    }
   }
 }
 
@@ -51,7 +400,7 @@ struct PadGrip: View {
       .onEnded { _ in from = nil })
     .hoverEffect(.highlight)
     .accessibilityElement()
-    .accessibilityLabel("Teiler zwischen Chat und Dokument")
+    .accessibilityLabel("Teiler zum Nebenbereich")
     .accessibilityValue("\(Int(share * 100)) Prozent")
     .accessibilityAdjustableAction { set(share + ($0 == .increment ? 0.1 : -0.1)) }
   }

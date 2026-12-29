@@ -12,6 +12,8 @@ struct KalenderScreen: View {
   @Environment(\.dismiss) private var dismiss
   /// A tab in a wide iPad window: nothing to close.
   @Environment(\.pad) private var pad
+  /// It shares the window with the pane.
+  @Environment(\.padTight) private var tight
   @Environment(PadNav.self) private var nav: PadNav?
   @State private var m = KalenderModel()
   @State private var open: CalEvent?
@@ -44,6 +46,7 @@ struct KalenderScreen: View {
         if !pad { dismiss() }
         PushRouter.shared.pending = .session(id)
       })
+      .leavesForLinks()
       .presentationDetents([.medium, .large])
     }
     .sheet(item: $edit) { t in KalEditor(m: m, target: t).presentationDetents([.large]) }
@@ -120,10 +123,30 @@ struct KalenderScreen: View {
     } trail: {
       Group {
         Button { m.step(-1) } label: { Image(systemName: "chevron.left").frame(width: T.round, height: T.round).contentShape(Rectangle()) }.accessibilityLabel("Zurück")
-        Button("Heute") { m.today() }.font(T.ui.weight(.medium)).frame(minHeight: T.round).contentShape(Rectangle())
+        if !tight { Button("Heute") { m.today() }.font(T.ui.weight(.medium)).frame(minHeight: T.round).contentShape(Rectangle()) }
         Button { m.step(1) } label: { Image(systemName: "chevron.right").frame(width: T.round, height: T.round).contentShape(Rectangle()) }.accessibilityLabel("Weiter")
       }
       .foregroundStyle(T.ink).buttonStyle(.plain)
+      if tight { tools } else { wideTools }
+      Button { edit = .new(defaultSlot()) } label: {
+        Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.onInk).frame(width: T.round, height: T.round).background(T.ink, in: Circle())
+      }.buttonStyle(.plain).accessibilityLabel("Neuer Termin").disabled(m.writable == nil)
+    }
+  }
+  /// Little width: view and Planen in one menu.
+  private var tools: some View {
+    Menu {
+      Button("Heute") { m.today() }
+      Picker("Ansicht", selection: $m.view) {
+        Text("Tag").tag(CalView.day)
+        Text("Woche").tag(CalView.week)
+        if !m.planning { Text("Liste").tag(CalView.list) }
+      }
+      Toggle("Planen", isOn: Binding(get: { m.planning }, set: { m.planning = $0; if $0, m.view == .list { m.view = .day } }))
+    } label: { RoundIcon(icon: "ellipsis") }
+      .buttonStyle(.plain).accessibilityLabel("Ansicht")
+  }
+  @ViewBuilder private var wideTools: some View {
       Picker("Ansicht", selection: $m.view) {
         Text("Tag").tag(CalView.day)
         Text("Woche").tag(CalView.week)
@@ -133,10 +156,6 @@ struct KalenderScreen: View {
         Image(systemName: "square.split.1x2").font(.system(size: 17, weight: .semibold)).foregroundStyle(m.planning ? T.onInk : T.ink)
           .frame(width: T.round, height: T.round).background(m.planning ? T.ink : .clear, in: Circle()).glassEffect(.regular.interactive(), in: Circle())
       }.buttonStyle(.plain).accessibilityLabel(m.planning ? "Planen beenden" : "Planen").accessibilityAddTraits(m.planning ? .isSelected : [])
-      Button { edit = .new(defaultSlot()) } label: {
-        Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.onInk).frame(width: T.round, height: T.round).background(T.ink, in: Circle())
-      }.buttonStyle(.plain).accessibilityLabel("Neuer Termin").disabled(m.writable == nil)
-    }
   }
 
   private var rangeLabel: String {
@@ -546,6 +565,7 @@ private struct KalDetail: View {
   let onSession: (String) -> Void
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
+  @Environment(\.padBrowser) private var docs
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: T.gapCard) {
@@ -587,7 +607,7 @@ private struct KalDetail: View {
             if ev.canEdit && !ev.temp { Button("Bearbeiten") { onEdit(ev) }.buttonStyle(WideButton()) }
             Button { Task { if let id = await m.discuss(ev) { onSession(id) } } } label: { Label("Mit Jeff besprechen", systemImage: "bubble.left") }.buttonStyle(WideButton())
           }
-          if let l = ev.meetLink, let u = URL(string: l) { Button { openURL(u) } label: { Label("Beitreten", systemImage: "video") }.buttonStyle(WideButton(ink: true)) }
+          if let l = ev.meetLink, let u = URL(string: l) { Button { join(u) } label: { Label("Beitreten", systemImage: "video") }.buttonStyle(WideButton(ink: true)) }
           else if let l = ev.htmlLink, let u = URL(string: l) { Button { openURL(u) } label: { Label("In Google öffnen", systemImage: "arrow.up.right.square") }.buttonStyle(WideButton()) }
           if ev.canEdit && !ev.temp {
             Button(role: .destructive) { dismiss(); Task { await m.delete(ev) } } label: { Label("Löschen", systemImage: "trash") }.buttonStyle(WideButton(red: true))
@@ -596,6 +616,10 @@ private struct KalDetail: View {
       }.padding(T.pad).padding(.top, T.s2)
     }
     .background(T.ground)
+  }
+  /// A call always opens outside, whoever runs it.
+  private func join(_ u: URL) {
+    if let docs { if Links.way(u) != .never { docs.outside(u) } } else { openURL(u) }
   }
   private var areaName: String { store.config?.areas.first { $0.id == ev.area }?.label ?? m.calendars.first { $0.id == ev.calendarId }?.name ?? "Kalender" }
   private var badge: String? {

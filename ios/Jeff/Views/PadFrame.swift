@@ -221,19 +221,19 @@ private struct PadListFrame<H: View>: ViewModifier {
 // MARK: - Columns
 
 /// A list on the left, what it opened on the right, the same width in every tab. The list folds away (the bar's button), by
-/// itself for a picture or PDF, and comes back after it.
+/// itself for what opens beside the page, and comes back after it.
 struct PadColumns<L: View, D: View>: View {
   @ViewBuilder var list: () -> L
   @ViewBuilder var detail: () -> D
-  @State private var docs = PadDocs()
   @Environment(PadNav.self) private var pad
+  @Environment(\.padDocs) private var docs
   @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
     let on = !pad.listFolded
     ZStack(alignment: .leading) {
       HStack(spacing: 0) {
         Color.clear.frame(width: on ? PadLayout.list + 1 : 0)
-        detail().environment(\.padDocs, docs)
+        detail().padSplit()
       }
       // Folded it stands beside the window, so it keeps its place and what is unfolded in it.
       HStack(spacing: 0) {
@@ -245,8 +245,7 @@ struct PadColumns<L: View, D: View>: View {
     }
     .background(T.ground.ignoresSafeArea())
     .animation(still ? nil : .snappy(duration: 0.25), value: on)
-    .onAppear { pad.docs[pad.tab] = docs }
-    .onChange(of: docs.file) { was, _ in if was == nil { pad.peek = false } }
+    .onChange(of: docs?.isOpen) { if docs?.isOpen == true { pad.peek = false } }
   }
 }
 

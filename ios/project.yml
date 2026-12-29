@@ -54,6 +54,8 @@ targets:
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # The iPad's browser also opens http:// pages. Only web views; Jeff's own requests stay strict.
+          NSAllowsArbitraryLoadsInWebContent: true
         # Jeff's server URL. Simulator: the MacBook's tunnel. iPhone: the tailnet address (Tailscale Serve on the
         # server host), from JEFF_TAILNET_URL in Config/Base.xcconfig, overridden by the gitignored Local.xcconfig.
         JeffServerURL: "http://127.0.0.1:4410"

@@ -285,7 +285,7 @@ private struct BtwSheetModifier: ViewModifier {
   func body(content: Content) -> some View {
     content
       .sheet(isPresented: shown) {
-        if let parent { BtwSheet(parent: parent, host: host, take: take).presentationDetents([.large]).presentationDragIndicator(.visible) }
+        if let parent { BtwSheet(parent: parent, host: host, take: take).leavesForLinks().presentationDetents([.large]).presentationDragIndicator(.visible) }
       }
       .navigationDestination(item: $host.branched) { SessionView(id: $0) }
   }
