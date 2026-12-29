@@ -2177,7 +2177,7 @@ p.rd-phead-sub {
   }
 }
 /* Fokusmodus: nothing else on top, the bar keeps the window's inset */
-.rd.focus:has(> .rd-live) {
+.rd.rd-root.focus:has(> .rd-live) {
   padding-top: var(--inset-win);
   gap: var(--inset-win);
 }

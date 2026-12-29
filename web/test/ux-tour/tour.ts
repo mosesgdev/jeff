@@ -198,11 +198,14 @@ async function run() {
         // An older stored pane state ("browser was open") for every session the tour opens: it must not come back.
         await ctx.addInitScript((ids: string[]) => { try { for (const id of ids) if (!localStorage.getItem("jeff-pane:" + id)) localStorage.setItem("jeff-pane:" + id, JSON.stringify({ show: "browser", url: "https://example.com/", term: true, full: false })); } catch {} }, [...pick.map((p) => p.id), ...(parent ? [parent.id] : [])]);
         const page = await ctx.newPage();
-        // Read-only: a POST on a session answers with the session as it is (the page takes that answer over).
-        await page.route("**/api/**", (r) => {
+        // Read-only: a POST on a session answers with the session as it is now, as the server would (the page takes that
+        // answer over). Not as it was when the tour began: a session that answered meanwhile would get its old time back
+        // and the list would sort by it (the red "von-jeff-2" of 29 Dec).
+        await page.route("**/api/**", async (r) => {
           if (r.request().method() === "GET") return r.continue();
           const m = /\/api\/sessions\/([^/]+)\/[a-z]+$/.exec(new URL(r.request().url()).pathname);
-          const s = m ? byId.get(decodeURIComponent(m[1])) : undefined;
+          const id = m ? decodeURIComponent(m[1]) : null;
+          const s = id ? ((await api<{ sessions: S[] }>("/api/sessions").catch(() => null))?.sessions.find((x) => x.id === id) ?? byId.get(id)) : undefined;
           return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(s ?? {}) });
         });
         page.on("pageerror", (e) => notes.push({ combo, step: "Seite", detail: `JS-Fehler: ${(e.stack ?? e.message).split("\n").slice(0, 4).join(" ")}` }));

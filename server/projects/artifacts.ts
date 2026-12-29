@@ -5,12 +5,15 @@
 // once, the newest first, with the session it came from.
 // A session's answers are read only when it changed since the last read (its stateAt/updatedAt): what was found is
 // kept per session in data/project-artifacts.json, so opening the project reads nothing again.
+// Hermes sessions: every answer in its state.db, also those from before a compaction (server/hermes/stored.ts); its
+// gateway gives only what the model still sees. Entries read that way are marked "stored"; an older entry is read once more.
 // T3 sessions: the agent on the MacBook searches every answer in full and gives only what it found (GET
 // /sessions/artifacts). An agent older than that does not know the way: then, silently, its last turns are read as
 // before, the entry is marked "turns", and it is tried the full way again (at most every 5 minutes) until the agent
 // knows it: then it is read once more, even unchanged, and after that only when it changed.
 import { need, route } from "../core/http.ts";
 import { JsonFile } from "../core/state.ts";
+import { storedAnswers } from "../hermes/stored.ts";
 import { answersComplete, answersOf, harnessArtifacts, sessionList } from "../sessions/index.ts";
 import type { SessionRecord } from "../sessions/types.ts";
 import { UNTITLED } from "../../web/src/lib/answer.ts";
@@ -19,9 +22,10 @@ import { artifactsIn, type Found } from "../../web/src/lib/answerArtifacts.ts";
 export { artifactsIn, type Found };
 export type ProjectArtifact = Omit<Found, "n"> & { session: string; sessionTitle: string; at: number };
 
-/** `via`: "full" when every answer was searched in full (Hermes, or the T3 agent's own search), "turns" when only
+/** `via`: "stored" when every answer in Hermes' state.db was searched, "full" when every answer the harness gives was
+ *  (the T3 agent's own search; Hermes' gateway, which leaves out what it compacted), "turns" when only
  *  what an older T3 agent gives (its last 20 turns, each cut at 1,500 characters). Entries from before had none. */
-type Kept = { stamp: number; found: Found[]; via?: "full" | "turns" };
+type Kept = { stamp: number; found: Found[]; via?: "stored" | "full" | "turns" };
 const kept = new JsonFile<{ bySession: Record<string, Kept> }>("project-artifacts.json", { bySession: {} });
 
 const stampOf = (s: SessionRecord) => Math.max(s.stateAt ?? 0, s.updatedAt ?? 0);
@@ -51,6 +55,11 @@ const triedFull = new Map<string, number>();
 
 async function readSession(s: SessionRecord, stale: boolean): Promise<Kept | null> {
   const stamp = stampOf(s);
+  if (answersComplete(s.id)) {
+    const said = storedAnswers(s.native, s.profile);
+    if (said) return { stamp, found: artifactsIn(said), via: "stored" };
+    triedFull.set(s.id, Date.now());
+  }
   const found = await harnessArtifacts(s.id);
   if (found) return { stamp, found, via: "full" };
   if (found === null && !answersComplete(s.id)) triedFull.set(s.id, Date.now());
@@ -61,7 +70,7 @@ async function readSession(s: SessionRecord, stale: boolean): Promise<Kept | nul
 function refresh(s: SessionRecord, timeout: number): Promise<void> {
   const k = kept.value.bySession[s.id];
   const stale = k?.stamp !== stampOf(s);
-  const upgrade = !stale && k!.via !== "full" && !answersComplete(s.id) && Date.now() - (triedFull.get(s.id) ?? 0) >= UPGRADE_EVERY;
+  const upgrade = !stale && k!.via !== (answersComplete(s.id) ? "stored" : "full") && Date.now() - (triedFull.get(s.id) ?? 0) >= UPGRADE_EVERY;
   if (!stale && !upgrade) return Promise.resolve();
   const had = reading.get(s.id);
   if (had) return had;

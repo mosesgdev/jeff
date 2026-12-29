@@ -40,6 +40,10 @@ export function openBtwOf(parent: string, btw: string) {
   window.dispatchEvent(new CustomEvent(BTW_EVENT, { detail: { parent, btw } }));
 }
 
+/** A page opened beside a session from outside its chat (the coordinator's column): its Browser comes forward. */
+const URL_EVENT = "jeff:pane-url";
+export const openUrlBeside = (sid: string, url: string) => window.dispatchEvent(new CustomEvent(URL_EVENT, { detail: { sid, url } }));
+
 /** The Nebenbereich of one session: what is in it, what is in front (nothing when it is closed), and the moves on it. */
 export function usePanes(sid: string) {
   const [p, setP] = useState<PaneState>(() => {
@@ -58,8 +62,13 @@ export function usePanes(sid: string) {
       const d = (e as CustomEvent<{ parent: string; btw: string }>).detail;
       if (d.parent === sid) (asked.delete(sid), set((c) => ({ ...c, show: "session", btw: d.btw })));
     };
+    const onUrl = (e: Event) => {
+      const d = (e as CustomEvent<{ sid: string; url: string }>).detail;
+      if (d.sid === sid) set((c) => ({ ...c, show: "browser", url: d.url, n: c.n + 1 }));
+    };
     window.addEventListener(BTW_EVENT, on);
-    return () => window.removeEventListener(BTW_EVENT, on);
+    window.addEventListener(URL_EVENT, onUrl);
+    return () => (window.removeEventListener(BTW_EVENT, on), window.removeEventListener(URL_EVENT, onUrl));
   }, [sid, set]);
   return {
     pane: p,

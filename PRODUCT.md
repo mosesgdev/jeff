@@ -288,7 +288,7 @@ first. When sources contradict each other the newer one counts. It is no channel
 started or marked as read. An ambiguous name is refused with the candidates. Handing over work stays jeff_start_session.
 
 **Artefakte einer Session (Alex, 29 Dec).** Beside a session a tab "Artefakte, N" lists what exactly this session
-published, newest first (`GET /api/projects/artifacts/session?id=`), also without a project or a Bereich; without
+published, newest first, in Hermes also what was said before a compaction (`GET /api/projects/artifacts/session?id=`), also without a project or a Bereich; without
 artifacts there is no tab. iPhone and iPad: the Unter-Sessions button's sheet has both; with artifacts only it shows them.
 
 **Bereich automatisch (Alex, 29 Dec).** On Jeff's page (web, and iPhone and iPad without a Bereich) Alex just types.

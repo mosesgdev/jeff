@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../core/config.ts";
 import { HttpError } from "../core/http.ts";
-import { stateDb, VAULTS } from "../context/index.ts";
+import { VAULTS } from "../context/index.ts";
 import { sentParts } from "../../web/src/lib/appNote.ts";
 import { ownRows } from "../../web/src/lib/compaction.ts";
-import { DEFAULT_PROFILE } from "../hermes/runtime.ts";
+import { storedRows } from "../hermes/stored.ts";
 import { fold, limiter, searchEntries, type Entry, type Hit, type Searched } from "../../agent/search.ts";
 import { harnessOf, sessionList, userTurn } from "../sessions/index.ts";
 import type { SessionRecord } from "../sessions/types.ts";
@@ -80,15 +80,6 @@ export function entriesOf(rows: any[]): Entry[] {
   });
 }
 
-/** Hermes' own rows for a session, read-only and without its gateway (asking it would resume the session); null only
- *  when there is no state.db. */
-function hermesRows(s: SessionRecord): any[] | null {
-  const db = stateDb(s.profile || DEFAULT_PROFILE);
-  if (!db) return null;
-  // Taken-back rows (neither active nor compacted) are no part of the conversation; tool output is never searched.
-  return db.prepare("SELECT role, content, timestamp, display_kind, _compressed_summary, message_uid FROM messages WHERE session_id = ? AND role IN ('user','assistant') AND (active = 1 OR compacted = 1) ORDER BY id").all(s.native) as any[];
-}
-
 type Read = Searched & { /** what was not read in full, by kind */ gap?: "old" | "part" | "away" | "failed" };
 type Source = { raw?: (n: string, profile?: string) => Promise<any[]>; messages?: (n: string, profile?: string) => Promise<{ role: "user" | "assistant"; text: string }[]>; search?: (n: string, terms: string[]) => Promise<(Searched & { complete: boolean }) | null>; turns?: (n: string) => Promise<{ role: "user" | "assistant"; text: string }[]> };
 const isT3 = (s: SessionRecord) => s.harness.startsWith("t3");
@@ -103,7 +94,7 @@ async function readSession(s: SessionRecord, terms: string[], t3: { old: boolean
   const h = harnessOf(s) as (ReturnType<typeof harnessOf> & Source) | undefined;
   try {
     if (!isT3(s)) {
-      const rows = hermesRows(s) ?? (await h?.raw?.(s.native, s.profile).catch(() => null)) ?? null;
+      const rows = storedRows(s.native, s.profile) ?? (await h?.raw?.(s.native, s.profile).catch(() => null)) ?? null;
       if (rows && !rows.length && lastWords(s)) return stored("failed");
       if (rows) return searchEntries(entriesOf(rows), terms, opts);
       const said = await h?.messages?.(s.native, s.profile);

@@ -1631,9 +1631,24 @@ body.shell-mac .rd.focus > .rd-rail {
   translate: 0 calc(-100% - 24px);
   opacity: 0;
   pointer-events: none;
+  /* it can be reached for as long as it shows: the pointer comes from the edge over a gap */
+  --out: 120ms;
   transition:
-    translate 140ms var(--ease) 120ms,
-    opacity 140ms var(--ease) 120ms;
+    translate 140ms var(--ease) var(--out),
+    opacity 140ms var(--ease) var(--out),
+    pointer-events 1ms linear var(--out) allow-discrete;
+}
+/* a call: its bar keeps its place at the top, the navbar comes in under it (Alex, 29 Dec). It stays a little longer
+   there, because the pointer comes from the window's edge across the bar. */
+.rd.focus > .rd-live {
+  anchor-name: --call;
+}
+.rd.focus:has(> .rd-live) > .tb {
+  /* inside .rd, which fills the window: only there it finds the bar as its anchor */
+  position: absolute;
+  position-anchor: --call;
+  top: calc(anchor(bottom, 58px) + var(--inset-win));
+  --out: 500ms;
 }
 /* over the content the overlay's pills carry a clear rim and a lifted shadow, so they read as laid over the page,
    not as a layout fault */
