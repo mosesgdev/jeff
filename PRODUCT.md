@@ -299,6 +299,20 @@ calls (GPT Live, Watch), a chosen Bereich, sessions from before. Measured read-o
 Bereich is known (29 Dec): 73 right, 0 wrong, 92 asked (90 of them with the right Bereich among the suggestions),
 1 throwaway.
 
+**Wegwerf-Chat (Alex, 29 Dec: "einfach Wegwerf-UI wie bei Claude").** The ghost top right in an empty new chat (Jeff's page
+on the web and Mac, a new chat on iPhone and iPad) makes the next chat a Wegwerf-Chat; it switches back until something is
+sent, and the typed text stays. It is an ordinary Hermes session in the ordinary profile, with memory and all tools, and
+nothing is deleted, so it is never called Inkognito, privat or gelöscht. The record is marked at its start (`ghost`,
+archived at once: `server/sessions/index.ts`), so no list, no count and not the Eingang has it, and Jeff never sorts it.
+No T3, no Bereich, no project.
+- *Way back:* while one is open the ghost says "Wegwerf-Chat offen" (or "wartet auf dich") and opens it, after a reload and
+  on every device. A notice only comes when Jeff asks something or needs an approval.
+- *Beenden* puts it away (`ghostEnded`); a running answer is written to its end. There is at most one open: a new one puts
+  the old one away. One left open goes by the same day rule as other throwaway questions.
+- *Later:* the search finds it (iPhone: "Ausgeblendet" in Jeff's ••• sheet); a new message opens it again. *Behalten* makes it
+  an ordinary session, which is then sorted like any other but never judged throwaway.
+- A side question (/btw) stays with it. A /branch copy and sessions Jeff starts from it are ordinary, visible sessions.
+
 What a Bereich set afterwards does: with Alex's next message the agent is told the Bereich and, once, the project's
 context; lists and project pages show it there, and a terminal Alex opens uses its folder. Profile, rights and the running turn stay,
 and nothing starts (no T3, no coordinator). An unanswered question gives the agent no context at all.

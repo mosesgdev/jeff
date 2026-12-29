@@ -78,6 +78,7 @@ import XCTest
 
   /// The real screens: the ghost on and off by its own button, the words stay in the same field.
   func testSwitchingKeepsTheWords() async throws {
+    try tree(true); defer { try? tree(false) }
     for view in [AnyView(JeffChatView(fresh: true)), AnyView(NewSessionView(areaId: "app", focus: false) { _ in })] {
       for p in ["jeff:neu", "neu:app/", "s1"] { ChatKeep.shared.draft(p, "", []) }
       let w = try window(view)
@@ -96,6 +97,12 @@ import XCTest
     }
   }
 
+  /// The simulator builds the accessibility tree only for a client (as in WegeTests).
+  private func tree(_ on: Bool) throws {
+    typealias Set = @convention(c) (Int32) -> Void
+    let lib = try XCTUnwrap(dlopen((ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? "") + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
+    unsafeBitCast(try XCTUnwrap(dlsym(lib, "_AXSSetAutomationEnabled")), to: Set.self)(on ? 1 : 0)
+  }
   private func find(_ v: UIView) -> UITextView? { (v as? UITextView) ?? v.subviews.lazy.compactMap { self.find($0) }.first }
   private func element(_ o: NSObject, _ label: String, _ depth: Int = 0) -> NSObject? {
     if o.accessibilityLabel == label { return o }
@@ -116,6 +123,7 @@ import XCTest
   /// Pictures with made-up data (only with TEST_RUNNER_SHOTS set).
   func testShots() async throws {
     guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { throw XCTSkip("no SHOTS") }
+    try tree(true); defer { try? tree(false) }
     srv.store([user("Was heißt Umlaufbeschluss?"), jeff("Ein Beschluss, den alle schriftlich fassen, ohne sich zu versammeln.")])
     for name in ["aus", "an", "bereich-an", "offen", "wartet", "chat"] {
       for dark in [false, true] {
