@@ -145,9 +145,9 @@ function Frame({ ws }: { ws: JeffConfig }) {
   const [view, setViewState] = useState<View>(viewOfHash);
   /** `from`: the session Alex goes to a project from; it stays with that history entry (also over a reload), so the
    *  project's head leads back to it. */
-  const setView = (v: View, from?: string | null) => {
+  const setView = (v: View, from?: string | null, replace?: boolean) => {
     setViewState(v);
-    if (decodeURIComponent(location.hash.slice(1)) !== v) history.pushState(from ? { from } : null, "", "#" + encodeURIComponent(v));
+    if (decodeURIComponent(location.hash.slice(1)) !== v) history[replace ? "replaceState" : "pushState"](from ? { from } : null, "", "#" + encodeURIComponent(v));
   };
   useEffect(() => {
     const f = () => setViewState(viewOfHash());
@@ -290,8 +290,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
   /** To a project from anywhere (Alex, 29 Dec): its coordinator, without one its page. With something open beside the
    *  list the coordinator opens there and the list stays. */
   const toProject = (a: string, p: string) => setView(`bereich:${a}/${encodeURIComponent(p)}${rawPane && coordOf(a, p) ? "|koordinator" : ""}` as View, fromId);
+  // A session opened from a coordinator keeps that project in its address for the way back; its own project is the place.
+  const placeId = session && curArea ? session.project : projectFilter;
+  const placeProject = placeId && curArea ? (projectsOf(curArea)?.find((p) => p.id === placeId)?.name ?? placeId) : null;
   // A call with Jeff tells him where Alex is, with every hand-off (lib/place.ts): the place only, no content.
-  setPlace({ page: pageName(base, area?.name), project: projectFilter ? (openProject?.name ?? projectFilter) : null, session: session ? { id: session.id, title: session.title } : null, meeting: meetingId, doc: docPath });
+  setPlace({ page: pageName(base, area?.name), project: placeProject, session: session ? { id: session.id, title: session.title } : null, meeting: meetingId, doc: docPath });
   const key = area ? area.id : "global";
 
   // Light or dark, ground tint, background and surfaces for this place, after the readability guard.
@@ -556,8 +559,15 @@ function Frame({ ws }: { ws: JeffConfig }) {
     setBuzzFocus({ c: x.buzz.community, ch: x.buzz.channel, root: x.buzz.root, n: Date.now() });
     setView("buzz");
   };
+  /** A coordinator's conversation opens in its own view on every way (list, card, notice, link); true = it did. */
+  const toCoord = (s: (typeof sessions)[number] | undefined, replace?: boolean): boolean => {
+    if (!s?.coordinator || !s.area || !coordOf(s.area, s.coordinator)) return false;
+    setView(`bereich:${s.area}/${encodeURIComponent(s.coordinator)}${rawPane ? "|koordinator" : ""}` as View, fromId === s.id ? null : fromId, replace);
+    return true;
+  };
   // A session always opens in its Bereich, beside the list; only a session Jeff does not know opens alone.
-  const toSession = (id: string) => {
+  // Opened from a project (its coordinator or its page) it keeps the project in its address: its way back leads there.
+  const toSession = (id: string, o: { replace?: boolean; leave?: boolean } = {}) => {
     const s0 = sessions.find((x) => x.id === id);
     // A side question opens in the pane beside its session (SessionPane.tsx), not on its own.
     const up = s0?.side && s0.parent ? sessions.find((x) => x.id === s0.parent) : undefined;
@@ -565,15 +575,17 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const s = up ?? s0;
     if (up) id = up.id;
     // A coordinator's conversation has one place, the project's (Coordinator.tsx).
-    if (s?.coordinator && s.area && coordOf(s.area, s.coordinator)) return toProject(s.area, s.coordinator);
-    if (s?.area && areas.some((a) => a.id === s.area)) return setView(`bereich:${s.area}|${id}`);
-    setView(s ? `jeff|${id}` : `session:${id}`);
+    if (toCoord(s, o.replace)) return;
+    const keep = !o.leave && projectFilter && s?.area === curArea ? `/${encodeURIComponent(projectFilter)}` : "";
+    if (s?.area && areas.some((a) => a.id === s.area)) return setView(`bereich:${s.area}${keep}|${id}`, null, o.replace);
+    setView(s ? `jeff|${id}` : `session:${id}`, null, o.replace);
   };
   // A link or an Eingang item that opens a session by id lands beside its Bereich too, once Jeff knows it.
   useEffect(() => {
-    if (view.startsWith("session:") && session) toSession(session.id);
+    if (view.startsWith("session:") && session) toSession(session.id, { replace: true });
+    else if (paneId) toCoord(session, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, session?.id]);
+  }, [view, session?.id, !!(session?.coordinator && session.area && coordOf(session.area, session.coordinator))]);
   // The navigation form, per device (lib/navMode.ts): the collapsed rail on the left or the navbar on top.
   const topbar = useNavMode() === "top";
   useEffect(() => void shell()?.setNav?.(topbar ? "top" : "left"), [topbar]);
@@ -631,14 +643,21 @@ function Frame({ ws }: { ws: JeffConfig }) {
   /** Opens the coordinator's column (the head's "Sessions und Kontext"): beside it when there is room, else the sheet. */
   const openCoordSide = () => (coordBeside ? setCoordOff(false) : setSheet(true));
   const colShown = ctxShow === "column";
+  /** Beside the page Alex is on (its address stays); a coordinator in its own view. */
+  const openBeside = (id: string) => {
+    if (!toCoord(sessions.find((x) => x.id === id))) setView(`${base}|${id}` as View);
+  };
+  const coordHere = !!openProject?.coordinator && !openProject.closed;
+  // Closing a session goes back to where it was opened from: a coordinator stands beside the list again.
+  const closePane = () => setView((paneId && coordHere && !projectSub ? `${base}|koordinator` : base) as View);
   const pane = docPath ? (
     <div className="rd-doc-pane">
       <DocView key={docPath} path={docPath} src={fileUrl(docPath)} download={`${fileUrl(docPath)}&download=1`} onClose={() => setView(base)} onLink={(url) => jump({ to: "url", url })} />
     </div>
   ) : meetingId && area ? (
-    <MeetingView key={meetingId} id={meetingId} area={area} areas={areas} onArea={(a) => setView(`bereich:${a}|meeting:${meetingId}` as View)} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={(id) => setView(`${base}|${id}` as View)} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
+    <MeetingView key={meetingId} id={meetingId} area={area} areas={areas} onArea={(a) => setView(`bereich:${a}|meeting:${meetingId}` as View)} sessions={sessions} agent={ws.agent.name} onClose={() => setView(base)} onSession={openBeside} onMeeting={(id) => setView(`${base}|meeting:${id}` as View)} onProject={(p) => setView(`${areaBase}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} />
   ) : paneId ? (
-    <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={() => setView(base)} onProject={toProject} backTo={base === "jeff" ? jeffArea : openProject && area ? { ...area, name: openProject.name } : area} />
+    <SessionView all={sessions} onSession={toSession} key={paneId} id={paneId} known={session} areas={areas} menuAreas={[jeffArea, ...areas]} onBuzz={openThreadInBuzz} onJump={jump} agent={ws.agent.name} origin={originOf(paneId)} onArea={(id) => setView(`bereich:${id}`)} onOrigin={() => setView("eingang")} onClose={closePane} onProject={toProject} backTo={base === "jeff" ? jeffArea : openProject && area ? { ...area, name: coordHere && !projectSub ? `Koordinator ${openProject.name}` : openProject.name } : area} />
   ) : null;
   // With something open beside it, the list is the one session tree (DESIGN.md "Hierarchie"): the same on every
   // way in and after every switch, kept mounted across Bereiche (one key), so its held order stays.
@@ -654,15 +673,15 @@ function Frame({ ws }: { ws: JeffConfig }) {
     <div key="tree" className="rd-pad rd-narrow st-pad">
       <div className="st-top">
         <span className="st-top-t">{a.id ? a.name : "Alle Bereiche"}</span>
-        <button type="button" className="st-new" onClick={() => setView(besideList ? areaBase : base)} data-tip="Neue Session (im Bereich)" aria-label="Neue Session">
+        <button type="button" className="st-new" onClick={() => setView(coordHere ? areaBase : base)} data-tip="Neue Session (im Bereich)" aria-label="Neue Session">
           <Icon name="plus" size={14} />
         </button>
       </div>
       <div className="rd-bscroll nl-scroll">
-        <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} project={besideList && projectFilter ? { area: a.id, id: projectFilter } : null} onProject={toProject} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView(`bereich:${a}${p ? `/${encodeURIComponent(p)}` : ""}` as View)} tip={activeTip} />
+        <SessionTree all={sessions} areas={areas} scope={a.id || null} open={paneId} project={besideList && projectFilter ? { area: a.id, id: projectFilter } : null} onProject={toProject} onOpen={openInTree} onMenu={(e, s) => treeMenu.show(e, sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openInTree(s.id) }))} onNew={(a, p) => setView((a ? `bereich:${a}${p ? `/${encodeURIComponent(p)}${coordOf(a, p) ? "/direkt" : ""}` : ""}` : "jeff") as View)} tip={activeTip} />
       </div>
       {treeMenu.node}
-      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => setView(`${besideList ? areaBase : base}|${id}` as View)} narrow origin={paneId} />
+      <StartComposer key={a.id} area={a} areas={[jeffArea, ...areas]} sessions={sessions} agent={ws.agent.name} project={projectFilter} onSession={(id) => toSession(id)} narrow origin={paneId} />
     </div>
   );
   // Beside Jeff and a Bereich (no session open): the context column. With a session open, the session has its own.
@@ -672,8 +691,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
     const proj = a.id && a.id === curArea ? openProject : undefined;
     const coordOn = !!proj?.coordinator && !proj.closed;
     const toProj = (sub?: string) => projectFilter && setView(`${areaBase}/${encodeURIComponent(projectFilter)}${sub ? `/${sub}` : ""}${besideList && sub !== "direkt" ? "|koordinator" : ""}` as View, fromId);
-    const from = fromS ? { title: fromS.title, run: () => toSession(fromS.id) } : null;
-    const openSession = (id: string) => setView(`${besideList ? areaBase : base}|${id}` as View);
+    const from = fromS ? { title: fromS.title, run: () => toSession(fromS.id, { leave: true }) } : null;
+    const openSession = (id: string) => toSession(id);
     const coordView = coordOn && !projectSub;
     const ctxSide = (artifacts = true) => (
         <KontextSide
@@ -689,8 +708,8 @@ function Frame({ ws }: { ws: JeffConfig }) {
           need={needItems.filter((x) => !a.id || x.area === a.id)}
           lean={!!a.id}
           fertig={a.id && !projectFilter ? bereichModel(sessions, a.id, null).fertig : undefined}
-          onSession={(id) => setView(`${base}|${id}` as View)}
-          menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => setView(`${base}|${s.id}` as View) })}
+          onSession={openBeside}
+          menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openBeside(s.id) })}
           onItem={(it) => (setView("eingang"), openFocus(it.id))}
           onEingang={() => setView("eingang")}
         />
@@ -702,10 +721,11 @@ function Frame({ ws }: { ws: JeffConfig }) {
         ctxSide()
       );
     const back = () => setView(areaBase);
+    const settings = projectSub === "einstellungen";
     // A project with its coordinator on: its settings or its conversation, on the whole page or beside the list.
     const project =
       projectSub === "einstellungen" && proj ? (
-        <ProjectSettings key={"set-" + proj.id} area={a} project={proj} from={from} menu={[{ label: `Zurück zu ${proj.name}`, icon: "left", run: () => toProj() }]} onBack={back} onOpenPage={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)} />
+        <ProjectSettings key={"set-" + proj.id} area={a} project={proj} menu={[{ label: `Alle Projekte in ${a.name}`, icon: "left", run: back }]} onBack={() => toProj()} onOpenPage={(path) => setView(`${base}|doc:${encodeURIComponent(path)}` as View)} />
       ) : coordView && proj ? (
         <CoordinatorView key={"co-" + proj.id} area={a} areas={areas} project={proj} sessions={sessions} agent={ws.agent.name} from={from} onBack={back} onSettings={() => toProj("einstellungen")} onDirect={() => toProj("direkt")} onSession={openSession} onJump={jump} onOpenSide={ctxShow ? undefined : openCoordSide} />
       ) : null;
@@ -716,7 +736,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
       pane={beside}
       need={beside ? needRows(sessions, a.id || null).length : 0}
       className={beside ? "with-tree" : undefined}
-      onClose={() => (pane ? setView(base) : from ? from.run() : back())}
+      onClose={() => (pane ? closePane() : settings ? toProj() : from ? from.run() : back())}
       list={
         beside ? tree(a) : project ?? <Bereich
           key={a.id}
@@ -735,7 +755,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
             // A side question opens in the pane beside its session (SessionPane.tsx), not on its own.
             const k = sessions.find((x) => x.id === id);
             if (k?.side && k.parent && sessions.some((x) => x.id === k.parent)) return openBtwOf(k.parent, k.id), setView(`${base}|${k.parent}` as View);
-            setView(`${base}|${id}` as View);
+            openBeside(id);
           }}
           onMeeting={(id) => setView(`${base}|meeting:${id}` as View)}
           onSettings={a.id ? (p) => setView(`${areaBase}/${encodeURIComponent(p)}/einstellungen` as View) : undefined}
@@ -864,7 +884,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
         <QuoteLayer />
         {zen && <div className="rd-focus-edge" aria-hidden />}
         {zen && <div className="rd-focus-drag" aria-hidden />}
-        {topbar && <TopBar projectsOf={projectsOf} curProject={projectFilter} onProject={toProject} onCall={() => void callJeff()} view={base} go={setView} onAsk={askJeff} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (coordBeside ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
+        {topbar && <TopBar projectsOf={projectsOf} curProject={sessionId ? null : projectFilter} onProject={toProject} onCall={() => void callJeff()} view={base} go={setView} onAsk={askJeff} areas={areas} curArea={curArea} sums={sums} need={need} jeffMode={jeffMode} user={ws.user.name} agent={ws.agent.name} side={ctxPage ? !!ctxShow : !sideOff && (colShown || !!pane)} onSide={() => (coordPage ? (coordBeside ? setCoordOff(!coordOff) : setSheet((x) => !x)) : ctxPage && !wide ? setSheet((x) => !x) : setSideOff((x) => !x))} focus={zen} onFocus={() => toggleFocusMode()} />}
         {!topbar && <Rail
           ws={ws}
           view={base}

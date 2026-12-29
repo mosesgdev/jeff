@@ -13,7 +13,7 @@ import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
 import { kindOf, ownKind, rank, wordOf, type HomeKind } from "../../lib/homeStatus.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import type { Session } from "../../lib/sessions.ts";
-import { Spinner } from "../ui.tsx";
+import { CallMark, Spinner } from "../ui.tsx";
 import { ServerTag } from "./ServerBadge.tsx";
 import { Clip } from "../Clip.tsx";
 
@@ -70,6 +70,7 @@ export function NarrowList({ groups, all, open, onOpen, onMenu, tip }: { groups:
       <div key={s.id} data-id={s.id} className={"nl-row" + (kid ? " kid" : "") + (kind.k === "need" ? " w" : "") + (s.id === open ? " on" : "")}>
         <button type="button" className="nl-main" aria-current={s.id === open || undefined} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
           {t.btw && <span className="rd-btw-tag">btw</span>}
+          <CallMark s={s} size={12} />
           <Clip className="nl-t" text={t.title} />
           <ServerTag s={s} />
         </button>

@@ -134,9 +134,15 @@ struct PadSidebar: View {
   @ViewBuilder private func rows(_ g: PadList.Group) -> some View {
     let shown = pad.query.isEmpty && !all.contains(g.id) ? g.rows.enumerated().filter { $0.offset < PadList.rows || $0.element.kind.rank <= 2 }.map(\.element) : g.rows
     ForEach(shown) { r in
-      PadRow(title: HomeStatus.btwTitle(r.session).title, line: line(r), need: r.kind.rank == 0, strong: r.kind.rank <= 2, t3: r.session.isT3, on: pad.open == .session(r.id)) {
+      PadRow(title: HomeStatus.btwTitle(r.session).title, line: line(r.session, r.kind), need: r.kind.rank == 0, strong: r.kind.rank <= 2, t3: r.session.isT3, call: r.session.call == true, on: pad.open == .session(r.id)) {
         StatusMark(kind: r.kind, failed: r.session.state == .failed, compact: true)
       } action: { pad.show(.session(r.id)) }
+      ForEach(r.kids) { k in
+        let kind = HomeStatus.own(k, now: store.clock)
+        PadRow(title: HomeStatus.btwTitle(k).title, line: line(k, kind), t3: k.isT3, call: k.call == true, kid: true, on: pad.open == .session(k.id)) {
+          StatusMark(kind: kind, failed: false, compact: true)
+        } action: { pad.show(.session(k.id)) }
+      }
     }
     if g.rows.count > shown.count {
       Button { withAnimation { _ = all.insert(g.id) } } label: {
@@ -148,9 +154,9 @@ struct PadSidebar: View {
   }
 
   /// One quiet line: what it needs or does, else when something last happened.
-  private func line(_ r: PadList.Row) -> String {
-    if r.kind.rank <= 1 { return r.kind.word }
-    return shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(r.session) / 1000))
+  private func line(_ s: Session, _ kind: HomeKind) -> String {
+    if kind.rank <= 1 { return kind.word }
+    return shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(s) / 1000))
   }
 
   private func choose(_ id: String?) { nav.area = id; pad.query = "" }
@@ -199,15 +205,21 @@ private struct PadRow<Mark: View>: View {
   var need = false
   var strong = false
   var t3 = false
+  var call = false
+  /// An Unter-Session: indented on the tree line, smaller, one line.
+  var kid = false
   let on: Bool
   @ViewBuilder var mark: () -> Mark
   let action: () -> Void
   var body: some View {
     Button(action: action) {
       HStack(spacing: T.gapBar) {
-        mark().frame(width: 20, alignment: .leading)
+        mark().frame(width: 20, alignment: .leading).treeAnchor()
         VStack(alignment: .leading, spacing: T.s05) {
-          Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
+          HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
+            if call { CallMark() }
+            Text(title).font(kid ? .subheadline : .body.weight(strong ? .semibold : .regular)).foregroundStyle(kid ? T.read : T.ink).lineLimit(kid ? 1 : 2).multilineTextAlignment(.leading)
+          }
           HStack(spacing: T.gapIcon) {
             if t3 { T3Logo(size: 14) }
             Text(line).font(T.meta).monospacedDigit().foregroundStyle(need ? T.stNeed : T.ink2).lineLimit(1)
@@ -215,7 +227,9 @@ private struct PadRow<Mark: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(.vertical, T.padRowY).frame(minHeight: T.rowHeight)
+      .padding(.vertical, kid ? T.s1 : T.padRowY).frame(minHeight: kid ? 44 : T.rowHeight)
+      .padding(.leading, kid ? T.s6 : 0)
+      .treeLine(kid, gap: T.gap)
       .background { RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear).padding(.horizontal, -T.gap) }
       .contentShape(Rectangle())
       .padProbe("list.row")

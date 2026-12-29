@@ -196,6 +196,8 @@ for (const width of [900, 955, 1100])
     await bar(p, "mit Mitschrift");
     await p.keyboard.press("Control+Shift+F");
     await p.waitForSelector(".rd-root.focus");
+    // while the two states cross-fade, the fade takes every hit; under load it outlasts a fixed wait
+    await p.waitForFunction(() => !document.documentElement.classList.contains("vt-focus"));
     await p.waitForTimeout(300);
     await bar(p, "Fokusmodus");
     await p.close();

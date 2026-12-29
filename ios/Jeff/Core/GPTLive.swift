@@ -153,9 +153,13 @@ final class GPTLive {
     }
   }
 
-  /// Hangs up (or closes the ended view).
-  func stop() {
+  /// Hangs up (or closes the ended view). `broke`: the line did, the call may go on; otherwise the server hears that it is
+  /// over and sorts its session if it is not yet (server/sessions/index.ts callEnded).
+  func stop(broke: Bool = false) {
     let wasOpen = !closed
+    if wasOpen, !broke, let id = source?.session() {
+      Task { try? await API.post("/api/voice/ended", ["session": id]) }
+    }
     if wasOpen, let out = turn.close(Self.ms) { act(out) }
     ask = nil
     closed = true
@@ -205,7 +209,7 @@ final class GPTLive {
   private func fail(_ msg: String) {
     // Not even connected again: the next try still goes on there.
     let at = stand != nil ? Self.ms : source?.since
-    stop()
+    stop(broke: true)
     brokeAt = at
     error = msg
     phase = .error
@@ -282,7 +286,7 @@ final class GPTLive {
     case "session.closed":
       // Its time was up or the line broke: Alex did not hang up.
       let broke = ["expired", "connection_lost"].contains(e["reason"] as? String ?? "")
-      stop()
+      stop(broke: broke)
       if broke { brokeAt = Self.ms }
       phase = .ended
     case "error":

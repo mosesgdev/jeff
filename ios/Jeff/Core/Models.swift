@@ -41,6 +41,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var branch: Bool? = nil
   /// A voice call started while another session was open: that session (a link; shown under its Unter-Sessions).
   var voiceFrom: String? = nil
+  /// Started as a call with Jeff; kept for good (CallMark in Design/Chrome.swift, the web's in ui.tsx).
+  var call: Bool? = nil
   /// /btw: the question it started with (the sheet shows the side question from there).
   var forkQuestion: String? = nil
   /// The project inside its Bereich (the folder's name, server/projects); nil = "Ohne Projekt".

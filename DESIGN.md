@@ -265,7 +265,9 @@ Session → Unter-Session, the same on the web and the iPhone:
 Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
 focus. **A project's name leads to its coordinator** (Alex, 29 Dec; replaces "a click opens it for a look"), without one
 to its page, also while a session of another project is open; the list stays. Folding is the small arrow's job (28px,
-40px to hit, before "+"). "Ohne Projekt" has nothing to open: its whole line folds. A coordinated project is always
+40px to hit, before "+"). "Ohne Projekt" has nothing to open: its whole line folds. "+" always starts a new session,
+with a coordinator too (`…/direkt`). "N erledigt" opens the finished sessions right there, newest first, ten and then
+more on a click; the open session stays (Alex, 29 Dec). A coordinated project is always
 listed; its conversation has no row, its status glyph stands on the project's line. The content
 beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet's 20 minus the gap, `--stage`, 1px `--line`). Polish: rows inside the card are
 radius 8 (12 − 4 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
@@ -281,6 +283,13 @@ the pointer: the scroll position makes up for them (`lib/steady.ts`; where it ca
 leaves); a line that leaves fades first (150ms). Folded away, "Liste zeigen" carries the number of these lines (15px amber
 badge on the button's corner, so the head keeps its widths; also in its label: "Liste zeigen, 2 brauchen dich"); 0 shows no
 number, "Session einblenden" never has one. No counterpart on the iPhone (no side list; Home already lists what waits first).
+
+**Anruf-Zeichen (Alex, 29 Dec; `CallMark` in `ui/ui.tsx`, `Design/Chrome.swift` and the Mac launcher).** A call has a small
+outline phone right before its title, 8px from it, `--ink3`, in every list (Jeff's page, Bereich, project, tree, Braucht
+dich, Nebenbereich, search) and in the session's head; label "Anruf". The status glyph stays in front and keeps the
+colour: the phone never has one, no fill, no motion. No tab, group or text for calls. What came out of the call stands
+indented under it like every Unter-Session, also from another project or Bereich; in its own project it is a line of its
+own, and one list never shows it twice.
 
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
 with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /

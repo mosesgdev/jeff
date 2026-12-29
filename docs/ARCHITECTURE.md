@@ -390,7 +390,10 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   last 14 turns shortened, at most 6000 characters; `web/src/lib/voiceOrigin.ts`) into the voice model's instructions
   and returns it; the page starts the call's own Hermes session with it as the first message's attached context
   (hidden in transcripts) and links it with `voiceFrom` (shown under the origin's Unter-Sessions, web and iOS; never
-  reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin. T3 turns come from
+  reports back). When the call ends, `/api/voice/ended` leaves a quiet note in a Hermes origin.
+  Every client starts a call's session with `call: true`; `/api/voice/add`, `/api/sessions/voice` (with `text`) and
+  `/api/voice/ended` feed `callSaid` / `callEnded` in `server/sessions/index.ts`, which sort it (PRODUCT.md "Anrufe werden
+  auch zugeordnet"); what was said until then is kept on the record (`callSort`), so a restart loses nothing. T3 turns come from
   the T3 agent's `/sessions/digest?turns=1`.
 - **WhatsApp senden nur mit Freigabe** (Alex, 21 Dec): Alex releases a send in the session, typed or spoken (in the
   car, hands on the wheel), never by a required click. The agent first names recipient, text and file name (readable

@@ -168,7 +168,7 @@ final class Chat {
       // Starting the chat: the spoken words show at once (as a typed first message does in send).
       let files = still.map { [$0] } ?? []
       opener = .pending(text, files)
-      do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "files": files.map(\.json), "voice": true], store) }
+      do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "files": files.map(\.json), "voice": true, "call": true], store) }
       catch { opener = nil; throw error }
     }
   }
@@ -281,7 +281,7 @@ extension GPTLive {
 
   /// The start's body: the place, Alex's first words, spoken.
   static func body(_ text: String, _ t: NewTarget, still: Upload? = nil) -> [String: any Sendable] {
-    var b: [String: any Sendable] = ["area": t.area.map { $0 as any Sendable } ?? NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true]
+    var b: [String: any Sendable] = ["area": t.area.map { $0 as any Sendable } ?? NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "voice": true, "call": true]
     if t.area != nil, let p = t.project { b["project"] = p }
     if let still { b["files"] = [still.json] }
     return b

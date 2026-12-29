@@ -152,7 +152,8 @@ describe("watch call bridge", () => {
     const at = Date.now() - 60_000;
     const ses = (id: string, title: string, state: string, parent: string | null) => ({ id, title, state, parent, stateAt: at, updatedAt: at });
     let list = [ses("hermes~c", "Chat", "running", null), ses("t3~a", "Navbar", "running", "hermes~c"), ses("t3~b", "Mockup", "running", "hermes~c"), ses("t3~x", "Fremd", "running", null)];
-    setup = { sessions: () => list };
+    const over: string[] = [];
+    setup = { sessions: () => list, ended: (id) => over.push(id) };
     const p = await phone();
     await until(() => mock.ws);
     mock.say({ type: "session.started" });
@@ -174,6 +175,7 @@ describe("watch call bridge", () => {
     assert.equal(p.isClosed(), false);
     p.send(Kind.hangup);
     await until(() => p.isClosed());
+    assert.deepEqual(over, ["hermes~c"], "the session hears once that its call is over");
     const n = mock.got.length;
     await new Promise((r) => setTimeout(r, 600));
     assert.equal(mock.got.length, n);

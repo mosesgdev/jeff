@@ -1,6 +1,7 @@
 // The phone with Jeff (Alex, 28 Dec): one call for the whole app, on every page, whatever Alex opens meanwhile.
 // gptlive.ts holds the line; here is who is called and where the talk goes:
-// - callJeff(): its own conversation without Bereich or project ("Gespräch mit Jeff"), a new one per call. The session
+// - callJeff(): its own conversation ("Gespräch mit Jeff"), a new one per call; it starts without Bereich and
+//   project, the server sorts it once Alex has said enough (server/sessions/index.ts callSaid). The session
 //   is made with the first hand-off to Jeff, and the view never jumps there (the call bar opens it).
 // - callFrom(session): started beside an open session: its own session too, linked to that one (voiceFrom) and in its
 //   Bereich and project; its first message carries the origin's context (voiceOrigin.ts).
@@ -85,6 +86,7 @@ function call(origin: string | null): Promise<boolean> {
         return startSession({
           title: from ? `Gespräch zu „${short(from.title)}“` : "Gespräch mit Jeff",
           titleSource: "derived",
+          call: true,
           area: o?.area ?? null,
           project: o?.project ?? null,
           prompt: withOrigin(a ? `${t}\n\n${fileRef(a)}` : t, context),
@@ -100,12 +102,13 @@ function call(origin: string | null): Promise<boolean> {
     if (!over) heard(id, t0);
     return answer;
   };
-  // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
+  // The call is over: the server sorts it if it is not yet (a broken line may go on first), and its origin gets a quiet
+  // note with the call's session (server/voice /api/voice/ended).
   const onEnd = (broke: boolean) => {
     over = true;
     const id = liveNow()?.session;
     broken = broke && id ? { origin, id, at: Date.now() } : liveNow()?.phase === "connecting" ? was : null; // not even connected: try again
-    if (origin) made?.then((s) => post("/api/voice/ended", { session: s.id })).catch(() => {});
+    made?.then((s) => post("/api/voice/ended", { session: s.id, broke })).catch(() => {});
   };
   // A later answer of Jeff's the voice says counts as heard, like the one to a hand-off.
   const told = (at: number) => {

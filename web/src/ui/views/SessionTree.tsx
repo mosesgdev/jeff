@@ -22,7 +22,7 @@
 // "N erledigt") keeps its line, so Alex sees where he is; Wieder öffnen brings a line back at once.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
-import { kindOf, needRows, ownKind, rank, wordOf, type HomeKind, type NeedRow } from "../../lib/homeStatus.ts";
+import { kindOf, needRows, nestedIn, ownKind, rank, wordOf, type HomeKind, type NeedRow } from "../../lib/homeStatus.ts";
 import { useFading, useSteady } from "../../lib/steady.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
@@ -32,7 +32,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { ServerTag } from "./ServerBadge.tsx";
 import { Clip } from "../Clip.tsx";
-import { Icon, Spinner, Swatch, cx } from "../ui.tsx";
+import { CallMark, Icon, Spinner, Swatch, cx } from "../ui.tsx";
 
 /** The status glyph in front of a session; an open decision also gets its word at the end. */
 export function Glyph({ kind }: { kind: HomeKind }) {
@@ -62,6 +62,7 @@ function Need({ rows, areas, scope, onOpen, onMenu, tip }: { rows: { item: NeedR
         return (
           <button key={s.id} type="button" className={cx("sn-row", out && "out")} data-need={s.id} inert={out} {...dragProps(sessionRef(s, t.title))} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
             <Glyph kind={kind} />
+            <CallMark s={s} size={12} />
             <Clip className="sn-t" text={t.title} />
             <span className={"st-word" + (kind.k === "need" ? " " + kind.need : "")}>{wordOf(kind)}</span>
             <Where s={top} areas={areas} scope={scope} />
@@ -90,9 +91,11 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
   const byId = new Map(all.map((s) => [s.id, s]));
   const projectsOf = useProjectsOf(areas.map((a) => a.id));
   const coord = (s: Session | undefined) => !!s && isActiveCoordinator(s, projectsOf(s.area ?? ""));
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && !coord(byId.get(s.parent));
+  // A coordinator is no row here, so its sessions stand on their own; a parent of another Bereich is not in this list.
+  const under = nestedIn(all, (p) => !scope || p.area === scope);
+  const nested = (s: Session) => under(s) && !coord(byId.get(s.parent!));
   const kidsBy = new Map<string, Session[]>();
-  for (const k of all) if (k.parent && !k.branch && !k.archived) kidsBy.set(k.parent, [...(kidsBy.get(k.parent) ?? []), k]);
+  for (const k of all) if (!k.archived && nested(k)) kidsBy.set(k.parent!, [...(kidsBy.get(k.parent!) ?? []), k]);
   const kidsOf = (id: string) => (kidsBy.get(id) ?? []).sort((a, b) => a.createdAt - b.createdAt);
   const top = all.filter((s) => !s.archived && !nested(s) && !coord(s));
   const known = new Set(areas.map((a) => a.id));
@@ -131,6 +134,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
           <Glyph kind={kind} />
           {kid && <span className={"st-run " + runner(s).toLowerCase()}>{runner(s)}</span>}
           {t.btw && <span className="rd-btw-tag">btw</span>}
+          <CallMark s={s} size={12} />
           <Clip className="st-t" text={t.title} />
           {kind.k === "need" && <span className={"st-word " + kind.need}>{wordOf(kind)}</span>}
           <ServerTag s={s} />
@@ -187,7 +191,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
         if (scope)
           return (
             <section key={key} className="st-a st-scoped" aria-label={a.name} data-scope={key}>
-              <AreaBody scoped area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
+              <AreaBody scoped area={a} rows={act} done={mine.filter((r) => !act.includes(r)).sort((x, y) => activeOf(y.s) - activeOf(x.s))} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
             </section>
           );
         const isOpen = peek ? peek.area === a.id : activeArea === a.id;
@@ -209,7 +213,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
         return (
           <section key={key} className="st-a st-card" aria-label={a.name} data-active="">
             {head}
-            <AreaBody area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
+            <AreaBody area={a} rows={act} done={mine.filter((r) => !act.includes(r)).sort((x, y) => activeOf(y.s) - activeOf(x.s))} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
           </section>
         );
       })}
@@ -218,14 +222,17 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
   );
 }
 
+/** "N erledigt" opens this many right there, the newest first (Alex, 29 Dec), and more on a click. */
+const DONE = 10;
 /** The look that shows no project: every line folded. */
 const FOLDED = "\u0000";
 
 type Arrange = ReturnType<typeof useHeldOrder>;
 type Row = { s: Session; kind: HomeKind };
 
-function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew, onProject, here, coords, stateOf }: { onProject?: Props["onProject"]; here: string | null; coords: Project[]; stateOf: (area: string, p: Project) => HomeKind | null; scoped?: boolean; area: AreaLook; rows: Row[]; done: number; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
+function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew, onProject, here, coords, stateOf }: { onProject?: Props["onProject"]; here: string | null; coords: Project[]; stateOf: (area: string, p: Project) => HomeKind | null; scoped?: boolean; area: AreaLook; rows: Row[]; done: Row[]; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
   const pj = useProjects(area.id);
+  const [doneN, setDoneN] = useState(0);
   const key = area.id || "-";
   const name = (id: string) => pj?.projects.find((p) => p.id === id)?.name ?? id.replace(/[-_]+/g, " ");
   const byP = new Map<string, Row[]>();
@@ -276,9 +283,15 @@ function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tr
         );
       })}
       {!rows.length && !groups.length && <p className="st-e">Gerade nichts offen.</p>}
-      {done > 0 && (
-        <button type="button" className="st-done" onClick={() => onNew(area.id)}>
-          {done} erledigt
+      {done.length > 0 && (
+        <button type="button" className="st-done" aria-expanded={doneN > 0} onClick={() => setDoneN(doneN ? 0 : DONE)}>
+          {done.length} erledigt
+        </button>
+      )}
+      {doneN > 0 && <div className="st-ss st-dones">{done.slice(0, doneN).map((r) => tree(r.s, r.kind))}</div>}
+      {doneN > 0 && done.length > doneN && (
+        <button type="button" className="st-done" onClick={() => setDoneN(doneN + 5 * DONE)}>
+          Weitere {Math.min(done.length - doneN, 5 * DONE)} zeigen
         </button>
       )}
     </div>

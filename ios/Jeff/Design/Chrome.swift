@@ -160,6 +160,8 @@ struct PlainRow<Icon: View, Trailing: View>: View {
   var tag: String? = nil
   /// A small grey mark before the title (a side question's "btw"; never the runner, the icon is that).
   var badge: String? = nil
+  /// A session that started as a call: the phone before its title.
+  var call = false
   @ViewBuilder var icon: Icon
   @ViewBuilder var trailing: Trailing
   @Environment(\.dynamicTypeSize) private var dynamicType
@@ -200,6 +202,7 @@ struct PlainRow<Icon: View, Trailing: View>: View {
     VStack(alignment: .leading, spacing: T.s05) {
       HStack(spacing: T.gapIcon) {
         if let badge { MiniTag(text: badge) }
+        if call { CallMark() }
         Text(title).font(.body.weight(strong ? .semibold : .regular)).foregroundStyle(strong ? T.ink : T.read)
           .lineLimit(big ? 3 : 1)
       }
@@ -227,6 +230,14 @@ struct MiniTag: View {
       .padding(.horizontal, T.s15).padding(.vertical, T.s05)
       .background(T.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
       .accessibilityLabel(text == "btw" ? "Nebenfrage" : text)
+  }
+}
+
+/// A session that started as a call with Jeff (Session.call): the quiet phone before its title, the same in every list
+/// and in the session's head (web CallMark, DESIGN.md "Anruf-Zeichen"). The state stays the stronger sign.
+struct CallMark: View {
+  var body: some View {
+    Image(systemName: "phone").font(.footnote).foregroundStyle(T.ink2).accessibilityLabel("Anruf")
   }
 }
 
@@ -420,7 +431,10 @@ struct ChatHeader<Trailing: View>: View {
       if pushed { BackButton() }
     } title: {
       let words = VStack(alignment: .leading, spacing: T.s05) {
-        Text(title).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).padProbe("page.name")
+        HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
+          if session?.call == true { CallMark() }
+          Text(title).font(PadHead.font).foregroundStyle(T.ink).lineLimit(1).padProbe("page.name")
+        }
         if (subtitle ?? "").isEmpty == false || status != nil {
           HStack(spacing: T.gapIcon) {
             if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.meta).foregroundStyle(T.ink2).lineLimit(1) }
@@ -440,7 +454,10 @@ struct ChatHeader<Trailing: View>: View {
 
   private var pill: some View {
     VStack(spacing: 0) {
-      Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+      HStack(alignment: .firstTextBaseline, spacing: T.gapIcon) {
+        if session?.call == true { CallMark() }
+        Text(title).font(.headline).foregroundStyle(T.ink).lineLimit(1)
+      }
       if (subtitle ?? "").isEmpty == false || status != nil {
         HStack(spacing: T.gapIcon) {
           if let subtitle, !subtitle.isEmpty { Text(subtitle).font(T.ui).foregroundStyle(T.ink2).lineLimit(1) }

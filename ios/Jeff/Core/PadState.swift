@@ -231,7 +231,13 @@ struct PadSplit: Equatable {
 /// session another one started stands under its parent (its state counts there), a coordinator's conversation is the
 /// project's own line.
 enum PadList {
-  struct Row: Identifiable { let session: Session; let kind: HomeKind; var id: String { session.id } }
+  struct Row: Identifiable {
+    let session: Session
+    let kind: HomeKind
+    /// Its running Unter-Sessions, indented under it (a waiting one is a row of its own).
+    var kids: [Session] = []
+    var id: String { session.id }
+  }
   struct Group: Identifiable {
     /// The project's id; "" = sessions without one.
     let id: String
@@ -254,11 +260,13 @@ enum PadList {
     // The search also finds a throwaway question that was put away (server/sessions hideThrowaways).
     for s in sessions where (s.archived != true || (!q.isEmpty && (s.autoHidden == true || s.ghost == true))) && s.area.flatMap({ areas.contains($0) ? $0 : nil }) == area && !coordinates(s) {
       if q.isEmpty {
-        if s.branch != true, let p = s.parent.flatMap({ index[$0] }), !coordinates(p), p.archived != true, s.side == true || s.state != .waiting { continue }
+        let parent = s.parent.flatMap { index[$0] }
+        if let parent, !coordinates(parent), s.side == true || s.state != .waiting,
+           HomeStatus.nested(s, under: parent, holds: { p in p.area.flatMap { areas.contains($0) ? $0 : nil } == area }) { continue }
       } else if s.side == true || s.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) == nil { continue }
       let p = s.project.flatMap { known[$0] }
       var g = by[p?.id ?? ""] ?? Group(id: p?.id ?? "", name: p?.name ?? (area == nil ? "Gespräche" : "Ohne Projekt"), project: p)
-      g.rows.append(Row(session: s, kind: index.rowKind(s, now: now)))
+      g.rows.append(Row(session: s, kind: index.rowKind(s, now: now), kids: q.isEmpty ? index.kids(of: s).filter { HomeStatus.own($0, now: now) == .run } : []))
       g.last = max(g.last, HomeStatus.lastActive(s, kids: index.kids(of: s)))
       by[g.id] = g
     }

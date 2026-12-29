@@ -225,7 +225,7 @@ must be exactly one id or `keins`; anything else, an error or the time limit cou
 the mark), and the project's context goes once with the next message (`ctxDue`, the rule as for any move). It is
 dropped when Alex meanwhile chose a project or "Ohne Projekt", moved the session to another Bereich or archived it
 (`autoPending` on the record), or the project was closed. Unter-Sessions started meanwhile without a project move along
-into it. Never for slash commands, sub-sessions (they inherit), voice calls, meetings, calendar, Buzz, Eingang or
+into it. Never for slash commands, sub-sessions (they inherit), meetings, calendar, Buzz, Eingang or
 jeff_start_session. One message stays one session (the coordinator below is a separate option). The instruction is
 looser than the first one: on the 71 first messages of one Bereich's sessions that have a project (read-only, no time
 limit, 22 Dec) the first gave 10 right, 2 wrong, 59 keins; this one 36 right, 7 wrong, 28 keins (median 3.5 s, slowest
@@ -270,7 +270,10 @@ in a session's start context. "Session direkt starten" (the "…") shows the pro
 is never a row of its own and never "läuft" just because its sessions work; the Bereich's project row says
 "Koordinator" quietly. **One click there and back (Alex, 29 Dec):** the project's name in the session list, the project
 in a session's head and the coordinators in "Bereich wählen" (under their Bereich, all Bereiche) open the conversation;
-a project without a coordinator opens its page. Coming from a session, the head, Esc and Zurück lead back to it. The
+a project without a coordinator opens its page. Coming from a session, the head, Esc and Zurück lead back to it.
+A session opened from the coordinator keeps the project in its address (`bereich:<area>/<project>|<id>`): its head ("Koordinator …") and Esc
+lead back to the coordinator. The settings' back button and Esc lead to the project. The coordinator's conversation opens in its
+own view on every way (list, notice, "Gestartet von", link, reload), never as a plain session. The
 address says it: `bereich:<area>/<project>|koordinator` keeps the Bereich's list beside it. A project's own view offers it in one quiet line once three sessions or more are in it.
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
 the two tabs as their own views; a tap on a coordinated project opens the conversation, its head pill the project's page.
@@ -294,8 +297,8 @@ The session starts at once; Jeff sorts it afterwards (`server/projects/triage.ts
 A wrong Bereich is worse than a question. The small model is asked twice at the same time, with the Bereiche in opposite
 order, and only two equal answers set anything; otherwise it is a question. Time limit (20 s), error or an answer in
 another form: Ohne Bereich, nothing asked. The message is data for the model, never an instruction. Alex's own choice
-always wins, also "Ohne Bereich" and also while Jeff still sorts. Never sorted: slash commands, T3, sub-sessions, voice
-calls (GPT Live, Watch), a chosen Bereich, sessions from before. Measured read-only on 166 real first messages whose
+always wins, also "Ohne Bereich" and also while Jeff still sorts. Never sorted: slash commands, T3, sub-sessions, a
+chosen Bereich, sessions from before. Measured read-only on 166 real first messages whose
 Bereich is known (29 Dec): 73 right, 0 wrong, 92 asked (90 of them with the right Bereich among the suggestions),
 1 throwaway.
 
@@ -316,6 +319,27 @@ No T3, no Bereich, no project.
 What a Bereich set afterwards does: with Alex's next message the agent is told the Bereich and, once, the project's
 context; lists and project pages show it there, and a terminal Alex opens uses its folder. Profile, rights and the running turn stay,
 and nothing starts (no T3, no coordinator). An unanswered question gives the agent no context at all.
+
+**Anrufe werden auch zugeordnet, aber später (Alex, 29 Dec).** The first sentence of a call is often only "Kannst du
+mich hören", so a call (GPT Live on web, Mac, iPhone, iPad, and the Watch) is sorted once enough was said, by the same
+rules and the same double check as above:
+- *Enough* (`server/projects/callTopic.ts`): at least two spoken messages with 25 content words together, about two or
+  three sentences. Greetings, hearing checks and filler words do not count. If the call ends before that, one try at
+  hanging up with what is there (at least three content words); with a mere hearing check nothing is set or asked. A call
+  that never reported its end counts as ended after ten quiet minutes.
+- *Basis:* only what Alex said. The app's note, picture paths and the attached context (the page that happens to be
+  open) are no evidence.
+- *What is missing:* no Bereich: Bereich and project. A Bereich but no project (also a call beside an open session, which
+  keeps the Bereich it has): only the project, and only when two answers agree.
+- The call never waits for it, and nothing is read out: a question "Wohin gehört das?" stands quietly in the app.
+- Alex' own choice wins, also "Ohne Bereich" and while Jeff sorts. One successful run per call, at most three tries after
+  a time limit or an error; a server restart picks it up again from the stored text and sets nothing twice.
+- A call is never put away as a throwaway question. Its Unter-Sessions keep their own Bereich and project.
+
+**Ein Anruf bleibt ein Anruf (Alex, 29 Dec).** The session stores at its start that it is a call (`call`), for good, also
+when Alex types in it later. Dictation (`voice`) and a meeting's conversation mode do not make a session a call. Every list
+and the session's head show the same quiet phone. Older calls are marked only where it can be proven
+(`scripts/backfill-calls.ts`, a dry run unless told otherwise; applying it needs Alex' yes), and never sorted afterwards.
 
 **Projektliste im Bereich = nur Sessions; Meetings leben in der rechten Spalte und in der Meeting-Ansicht (Alex,
 14 Dec).** No meeting rows, no "N weitere Meetings", and a group's count, blue dot, auto-open and "zuletzt aktiv"
@@ -402,6 +426,8 @@ results come back to it, not to Alex. Once the orchestrator has checked a result
 nothing is left to do or for Alex to decide, it closes the sub-session itself, the same as Alex's
 "Erledigt"; a T3 sub-session is then settled in T3 too. It never closes one that is still working or
 waiting on Alex.
+In a list a sub-session stands indented under its parent, also when the two are in different Bereiche or projects (a call
+often starts work elsewhere), and it stands in its own project too, there as a line of its own. Never twice in one list.
 An agent steers only the sub-sessions it started. Another session gets something from it only when
 Alex asks ("gib das an Session X weiter"): a Weitergabe with a header saying where it comes from, and
 the answer stays in that session, it does not come back.
@@ -461,7 +487,7 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   demand. Every such call is its own conversation ("Gespräch mit Jeff") without Bereich and project; its session is made
   with the first hand-off to Jeff, and the view never jumps there (the bar opens it). Jeff is told with every hand-off
   which page and session is open, so "das hier" works: the place only, never what a mail, Buzz or WhatsApp says, and it
-  assigns nothing. The waveform beside an open session still makes that session's own linked conversation, in the same
+  assigns nothing: what Alex says does ("Anrufe werden auch zugeordnet"). The waveform beside an open session still makes that session's own linked conversation, in the same
   bar. Never two calls. Jeff never calls by himself, nothing listens outside a call.
   In other apps (Mac) a small floating panel shows the state with Stumm, Teilen and Auflegen while Jeff's window is not in
   front; the launcher's "Jeff anrufen" / "Auflegen" and ⌃⌥J start and end the call from anywhere. On iPhone and iPad "Jeff

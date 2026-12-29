@@ -79,11 +79,11 @@ test("Alex's screenshot: läuft, automatic project, browser beside it, list fold
 const CASES: { name: string; q: string; pane?: Pane; link?: boolean; must: RegExp[] }[] = [
   { name: "läuft, mit Bereichsfarbe, Browser", q: "run=1", pane: "browser", must: [/Projekt/] },
   { name: "fertig, ohne Bereichsfarbe, Browser", q: "color=0", pane: "browser", must: [/Projekt/] },
-  { name: "läuft, 2 Server, Wächter, Browser", q: "run=1&srv=2&wait=1", pane: "browser", must: [/Projekt/, /4480/, /4481/, /Wächter/] },
+  { name: "läuft, Anruf, 2 Server, Wächter, Browser", q: "run=1&srv=2&wait=1&call=1", pane: "browser", must: [/Projekt/, /4480/, /4481/, /Wächter/] },
   { name: "fertig, 2 Server, Wächter, Link, Unter-Sessions", q: "srv=2&wait=1", pane: "unter", link: true, must: [/Projekt/, /4480/, /4481/, /Wächter/, /Link im Browser/] },
   { name: "läuft, ohne Farbe, 2 Server, 2 Wächter, Link, allein", q: "run=1&color=0&srv=2&wait=2", link: true, must: [/Projekt/, /4480/, /4481/, /Wächter/, /Link im Browser/] },
   { name: "fertig, kurzer Titel, ein Server, Terminal", q: "title=kurz&srv=1", pane: "terminal", must: [/Projekt/, /4480/] },
-  { name: "läuft, allein", q: "run=1", must: [/Projekt/] },
+  { name: "läuft, Anruf, allein", q: "run=1&call=1", must: [/Projekt/] },
   { name: "fertig, ohne Projekt, allein", q: "auto=0&srv=1", must: [/4480/] },
 ];
 const FIXED = [300, 360, 420, 560, 1000];

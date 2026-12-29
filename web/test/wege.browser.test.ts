@@ -156,8 +156,18 @@ test("settings beside the list and back keep the list and the way to the session
   await page.getByRole("button", { name: "Mehr zu Messe" }).last().click();
   await page.getByRole("menuitem", { name: "Einstellungen" }).click();
   await page.waitForSelector(".rd-split-r .rd-pset");
+  // back from the settings is the project, by its button and by Esc; the menu leads to the Bereich
+  assert.equal(await back(page).getAttribute("aria-label"), "Zurück zu Messe");
+  await page.locator(".rd-split-r .rd-h1").click();
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".rd-split-r .rd-coord");
   await page.getByRole("button", { name: "Mehr zu Messe" }).last().click();
-  await page.getByRole("menuitem", { name: "Zurück zu Messe" }).click();
+  await page.getByRole("menuitem", { name: "Einstellungen" }).click();
+  await page.waitForSelector(".rd-split-r .rd-pset");
+  await page.getByRole("button", { name: "Mehr zu Messe" }).last().click();
+  await page.getByRole("menuitem", { name: "Alle Projekte in Kunde Nord" }).waitFor();
+  await page.keyboard.press("Escape");
+  await back(page).click();
   await page.waitForSelector(".rd-split-r .rd-coord");
   assert.match((await back(page).textContent())!, /Regale zählen/);
   await page.locator(".rd-split-r .rd-h1").click();
@@ -236,6 +246,82 @@ test("an Unter-Session: its row under its session opens it, the head leads to it
 test("a Bereich without projects: no lines, no coordinators, nothing broken", async () => {
   const page = await open("bereich:west");
   assert.equal(await page.locator(".st-ph, .rd-pauto").count(), 0);
+  await page.close();
+});
+
+test("a session opened from the coordinator leads back to the coordinator: head, Esc", async () => {
+  const page = await open("bereich:nord/messe|koordinator");
+  await page.locator('.st-row[data-id="hermes~kind"] .st-main').click();
+  assert.equal(await at(page), "bereich:nord/messe|hermes~kind");
+  await page.waitForSelector(".rd-ses-h");
+  // the head's back button says where it leads
+  await page.getByRole("button", { name: "Zurück zu Koordinator Messe" }).click();
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  await page.locator('.st-row[data-id="hermes~kind"] .st-main').click();
+  await page.waitForSelector(".rd-ses-h");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  assert.equal(await at(page), "bereich:nord/messe|koordinator");
+  await page.close();
+});
+
+test("a coordinator's conversation opens as the coordinator on every way: link, reload, Gestartet von", async () => {
+  const page = await open("bereich:nord|hermes~koord");
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  assert.equal(await at(page), "bereich:nord/messe|koordinator");
+  await page.goto("about:blank");
+  await page.goto(url + "#" + encodeURIComponent("session:hermes~koord"));
+  await page.waitForSelector(".rd-coord");
+  assert.match(await at(page), /^bereich:nord\/messe/);
+  await page.goto("about:blank");
+  await page.goto(url + "#" + encodeURIComponent("bereich:nord|hermes~kind"));
+  await page.getByRole("button", { name: /Koordinator Messe/ }).last().click();
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  assert.equal(await at(page), "bereich:nord/messe|koordinator");
+  await page.close();
+});
+
+test('"+" on a project with a coordinator starts a new session, not the coordinator; "N erledigt" opens the finished ones there', async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  await page.locator(".st-done").first().click();
+  await page.waitForSelector('.st-dones .st-row[data-id="hermes~fertig"]');
+  assert.equal(await at(page), "bereich:nord|hermes~angebot", "the open session stays");
+  await page.locator('.st-dones .st-row[data-id="hermes~fertig"] .st-main').click();
+  assert.equal(await at(page), "bereich:nord|hermes~fertig");
+  await line(page, "Messe").hover();
+  await line(page, "Messe").locator(".st-act").click();
+  assert.equal(await at(page), "bereich:nord/messe/direkt");
+  assert.equal(await page.locator(".rd-coord").count(), 0);
+  await page.close();
+});
+
+test('"Bereich wählen" is never covered: every point of it, six widths, with counts and a running session', async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  await page.evaluate(() => {
+    for (let i = 0; i < 24; i++)
+      (window as any).__live({ t: "session.changed", session: { id: "hermes~n" + i, harness: "hermes", native: "n" + i, area: "nord", title: "Nr " + i, seenAt: 1, createdAt: 1, project: null, item: null, buzz: null, parent: null, ask: null, asks: false, answer: "", preview: "", state: i % 2 ? "running" : "waiting", stateAt: Date.now(), updatedAt: Date.now() } });
+  });
+  for (const width of [900, 1100, 1101, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.waitForTimeout(300);
+    const r = await page.$eval(".tb-sel", (e) => {
+      const b = e.getBoundingClientRect(), bad: string[] = [];
+      let n = 0;
+      for (let x = Math.ceil(b.left) + 0.5; x < b.right; x += 2)
+        for (let y = Math.ceil(b.top) + 0.5; y < b.bottom; y += 2) {
+          // the rounded corners are not the button
+          const cx = Math.min(x - b.left, b.right - x), cy = Math.min(y - b.top, b.bottom - y);
+          if (cx < b.height / 2 && cy < b.height / 2 && cx + cy < b.height / 2) continue;
+          n++;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !e.contains(hit)) bad.push(`${x - b.left},${y - b.top}: ${hit?.className}`);
+        }
+      return { n, bad: bad.slice(0, 5) };
+    });
+    assert.ok(r.n > 100, `${width}: ${r.n} points`);
+    assert.deepEqual(r.bad, [], `${width}px`);
+  }
   await page.close();
 });
 

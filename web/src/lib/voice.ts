@@ -24,9 +24,9 @@ export function spoken(text: string, now = Date.now()): boolean {
   return covered * 2 >= t.length;
 }
 
-/** The page sent `text` over its own Hermes line: tell the server when it was spoken. */
+/** The page sent `text` over its own Hermes line: tell the server when it was spoken (a call is sorted by it). */
 export function reportSpoken(native: string, text: string) {
-  if (spoken(text)) void post("/api/sessions/voice", { native }).catch(() => {});
+  if (spoken(text)) void post("/api/sessions/voice", { native, text }).catch(() => {});
 }
 
 export const _resetSpoken = () => void (heard = []);

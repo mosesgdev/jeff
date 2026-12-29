@@ -72,10 +72,11 @@ struct BereichView: View {
   /// Like the web: a session another one started sits under its parent, unless it waits for Alex; a side
   /// question (/btw) always sits there; a /branch copy is a session of its own.
   private func nested(_ s: Session) -> Bool {
-    guard let p = s.parent, s.branch != true, let parent = store.index[p] else { return false }
+    guard let parent = s.parent.flatMap({ store.index[$0] }) else { return false }
     // A coordinator (on) is the project's conversation: its sessions stand in the project like any other.
     if isCoordinator(parent) { return false }
-    return parent.archived != true && (s.side == true || s.state != .waiting)
+    // Its parent in another Bereich (in a project's view: another project) is not in this list: a row of its own.
+    return HomeStatus.nested(s, under: parent) { $0.area == areaId && inScope($0) } && (s.side == true || s.state != .waiting)
   }
   /// From the store's index (Core/SessionIndex.swift): one lookup, not a search through every session per row.
   private func kids(_ id: String) -> [Session] {
@@ -876,7 +877,7 @@ struct MeetingView: View {
   @ViewBuilder private func ref(_ r: MeetingDetail.Talk.Ref, sub: String?) -> some View {
     if let s = store.sessions.first(where: { $0.id == r.id }) {
       NavigationLink(value: s.id) {
-        PlainRow(title: s.title, subtitle: sub ?? store.area(s.area)?.label) {
+        PlainRow(title: s.title, subtitle: sub ?? store.area(s.area)?.label, call: s.call == true) {
           RunnerMark(t3: s.isT3)
         } trailing: { HStack(spacing: T.gap) { ServerTag(session: s); StatusLabel(session: s) } }
       }

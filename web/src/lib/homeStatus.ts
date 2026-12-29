@@ -107,6 +107,19 @@ export function kindOf(s: Session, kids: Session[] = [], now = Date.now()): Home
   return own;
 }
 
+/** Which sessions sit indented under their parent in one list, and which are rows of their own. A child stands under its
+ *  parent wherever that one is in the same list (`holds`), also from another project or Bereich (a call starts work
+ *  everywhere; Alex, 29 Dec). Where the parent is not in the list, the child is a row of its own, so it never goes
+ *  missing in its own Bereich or project; and it is never in one list twice. A /branch copy is a session of its own,
+ *  a side question (/btw) always belongs to its session. The iPhone: HomeStatus.nested. */
+export function nestedIn(all: Session[], holds: (parent: Session) => boolean = () => true): (s: Session) => boolean {
+  const byId = new Map(all.map((s) => [s.id, s]));
+  return (s) => {
+    const p = s.parent && !s.branch ? byId.get(s.parent) : undefined;
+    return !!p && !p.archived && (!!s.side || holds(p));
+  };
+}
+
 /** One line of "Braucht dich": the session that waits itself and, for an Unter-Session, the one it sits under. */
 export type NeedRow = { s: Session; kind: HomeKind; top: Session };
 
@@ -121,7 +134,8 @@ export function needRows(all: Session[], scope?: string | null, now = Date.now()
     const kind = ownKind(s, now);
     if (kind.k !== "need") continue;
     const p = s.parent && !s.branch ? byId.get(s.parent) : undefined;
-    const top = p && !p.archived ? p : s;
+    // Its Haupt-Session in another Bereich is not in this list (nestedIn): then it stands for itself.
+    const top = p && !p.archived && (s.side || !scope || p.area === scope) ? p : s;
     if (top !== s && kind.need === "blockiert") continue;
     if (scope && top.area !== scope) continue;
     out.push({ s, kind, top });
@@ -161,10 +175,9 @@ export type HomeGroup = {
  *  (not as rows of their own); a group without such a session is left out. Groups with something waiting first,
  *  then by last activity. Rows: braucht dich → läuft → neu → gesehen → rest, each newest first. */
 export function homeGroups(sessions: Session[], areas: { id: string; name: string }[], now = Date.now()): HomeGroup[] {
-  const byId = new Map(sessions.map((s) => [s.id, s]));
   const known = new Set(areas.map((a) => a.id));
   // A /branch copy is a session of its own; workers and side questions sit under their parent.
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
+  const nested = nestedIn(sessions);
   const kidsOf = new Map<string, Session[]>();
   for (const s of sessions) if (!s.archived && nested(s)) kidsOf.set(s.parent!, [...(kidsOf.get(s.parent!) ?? []), s]);
   const groups = new Map<string, HomeGroup>();

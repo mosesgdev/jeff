@@ -274,3 +274,20 @@ test("an empty project: open, „Keine Sessions.“ and how to start; closed, �
   assert.equal((await closed.locator(".bd-calm").textContent())?.trim(), "Keine Sessions.");
   await closed.close();
 });
+
+test("calls: the phone before the title on every row, centred, the Unter-Sessions indented; in their own project a row of their own", async () => {
+  const page = await open(1440, "v=bereich&calls=1");
+  const marks = () => page.$$eval(".rd-call", (es) => es.map((e) => { const r = e.getBoundingClientRect(); const t = e.nextElementSibling!.getBoundingClientRect(); return { label: e.getAttribute("aria-label"), role: e.getAttribute("role"), gap: Math.round(t.left - r.right), off: Math.abs(r.top + r.height / 2 - t.top - t.height / 2), w: Math.round(r.width) }; }));
+  const all = await marks();
+  assert.equal(all.length, 4, "running, waiting, new, finished");
+  for (const m of all) assert.ok(m.label === "Anruf" && m.role === "img" && m.w >= 12 && m.gap >= 4 && m.gap <= 10 && m.off <= 1.5, JSON.stringify(m));
+  const item = page.locator('.bd-item:has(> [data-id="hermes~anruf"])');
+  assert.deepEqual(await item.locator(".bd-kid .bd-t").allTextContents(), ["Vom Anruf: Fehlerliste sortieren", "Vom Anruf: Texte im Büro ablegen"]);
+  assert.equal(await page.locator('[data-id="hermes~vom-anruf"]').count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.close();
+  const own = await open(1440, "v=projekt&calls=1");
+  assert.equal(await own.locator('.bd-row[data-id="hermes~vom-anruf"]').count(), 1);
+  assert.equal(await own.locator('[data-id="hermes~anruf"]').count(), 0);
+  await own.close();
+});

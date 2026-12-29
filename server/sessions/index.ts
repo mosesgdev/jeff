@@ -41,7 +41,8 @@ import { sideTitle } from "../../web/src/lib/btw.ts";
 import { activeProjectOf, projectBrief, projectOf, type Project } from "../projects/index.ts";
 import { COORD_REMINDER, COORD_VERSION, coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
-import { triage } from "../projects/triage.ts";
+import { spokenText, triage, type Place, type Triage } from "../projects/triage.ts";
+import { callText, enough, something } from "../projects/callTopic.ts";
 import { isNew, ownKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session as ViewSession } from "../../web/src/lib/sessions.ts";
 import { AUTO_PROJECT } from "../../web/src/lib/autoProject.ts";
@@ -803,6 +804,7 @@ export function startSessions() {
   }, 8_000).unref?.();
   setInterval(() => void reconcileSessions(), 60_000).unref?.();
   setInterval(() => hideThrowaways(), 10 * 60_000).unref?.();
+  setInterval(() => sweepCalls(), 60_000).unref?.();
   setInterval(() => {
     try {
       pollWorkers();
@@ -838,7 +840,7 @@ export const sessionList = () =>
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
 /** Alex (or an agent on his word) decided where a session belongs: Jeff's own sorting (triageLater) is over for it. */
-const SORTED = { areaPending: undefined, areaAuto: undefined, areaAsk: undefined, throwaway: undefined };
+const SORTED = { areaPending: undefined, areaAuto: undefined, areaAsk: undefined, throwaway: undefined, callSort: undefined };
 /** No longer a Wegwerf-Chat: an ordinary session in the lists. */
 const normal = (s: SessionRecord): Partial<SessionRecord> => (s.ghost ? { ghost: undefined, ghostEnded: undefined, archived: false, autoHidden: undefined } : {});
 
@@ -863,12 +865,14 @@ export function setSessionProject(id: string, project: string | null) {
   return file.value.sessions[s.id];
 }
 
-/** One more message Alex spoke (GPT Live, dictation): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts). */
-export function markVoice(id: string) {
+/** One more message Alex spoke (GPT Live, dictation): counts toward "Gespräch mit Jeff" (server/meetings/talk.ts).
+ *  `text`: what he said, for a call that is not sorted yet. */
+export function markVoice(id: string, text = "") {
   const s = file.value.sessions[id];
   if (!s) return null;
   update(s.harness, s.native, { voice: (s.voice ?? 0) + 1 });
   publish({ t: "meetings.changed" });
+  callSaid(id, text);
   return file.value.sessions[id];
 }
 
@@ -900,10 +904,11 @@ export async function originInfo(id: string): Promise<OriginInfo | null> {
 }
 const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("zu langsam")), ms).unref?.())]);
 
-/** The call ended: its origin hears of it once, as a quiet note in its transcript (Hermes; never sent to the agent). */
+/** The call ended (`broke`: its line did, it may go on): it is sorted now if it was not yet, and its origin hears of it once, as a quiet note in its transcript (Hermes; never sent to the agent). */
 const voiceNoted = new Set<string>();
-export async function voiceEnded(id: string) {
+export async function voiceEnded(id: string, broke = false) {
   const v = file.value.sessions[id];
+  if (!broke) callEnded(id);
   const o = v?.voiceFrom ? file.value.sessions[v.voiceFrom] : undefined;
   if (!v || !o || voiceNoted.has(id)) return { ok: false };
   voiceNoted.add(id);
@@ -940,10 +945,10 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const { harness, folder, worktree } = placeOf(req);
   // "Automatisch" (only from a Bereich's start composer, only a plain first message; Alex, 22 Dec): the session starts
   // at once; the small model picks one of the open projects afterwards, in the background (autoLater).
-  const auto = !!(req.autoProject && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
+  const auto = !!(req.autoProject && !req.call && req.area && !req.project && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
   // The same on Jeff's page, without a Bereich (Alex, 29 Dec): Jeff sorts it afterwards (triageLater). Hermes only: a T3
   // session's Bereich is its repository, which Alex picks.
-  const sort = !!(req.autoProject && !req.area && harness.id === "hermes" && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
+  const sort = !!(req.autoProject && !req.call && !req.area && harness.id === "hermes" && !req.parent && !req.voiceFrom && !req.meeting && !req.thread && !req.item && !req.slash && !isSlash(req.prompt.trimStart()));
   // The project's context, once, with the first message (a slash command first: with the next real one).
   let brief: string | null = null;
   try {
@@ -951,6 +956,8 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   } catch {
     brief = null; // the vault never stops a start
   }
+  // A call (GPT Live, the watch): sorted once Alex has said enough (callSaid), never by its first message alone.
+  const callLater = !!req.call && !req.ghost && harness.id === "hermes" && !req.parent && !(req.area && req.project);
   const command = isSlash(req.prompt.trimStart());
   const first = !!brief && !command;
   // A project's coordinator: its instruction once, with the project's context (a command first: with the next message).
@@ -962,7 +969,7 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(sort ? { areaPending: true } : {}), ...(req.ghost ? { ghost: true, archived: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(req.call ? { call: true } : {}), ...(callLater ? { callSort: { said: [], at: now } } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(sort ? { areaPending: true } : {}), ...(req.ghost ? { ghost: true, archived: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
   if (first || req.coordinator || req.ghost) file.flush();
   if (req.ghost) onlyGhost(id);
   publish({ t: "session.changed", session: file.value.sessions[id] });
@@ -1016,27 +1023,94 @@ export async function autoLater(id: string, area: string, prompt: string) {
  *  project pages and agents' session lists show it there. The profile, the rights, the running turn and what was
  *  already said stay as they are, and nothing starts: no T3, no coordinator. Never throws. */
 export async function triageLater(id: string, prompt: string, o: { /** Alex kept it: never put away again as a throwaway question. */ kept?: boolean } = {}) {
-  const recent = [...new Set(Object.values(file.value.sessions).filter((s) => s.area && !s.parent).sort((a, b) => b.createdAt - a.createdAt).map((s) => s.area!))];
-  const r = await triage(prompt, recent, autoLimit ?? AUTO_LATER_MS);
+  const r = await triage(prompt, recentAreas(), autoLimit ?? AUTO_LATER_MS);
   const s = file.value.sessions[id];
   const t = r.triage;
   const ok = !!s?.areaPending && !s.archived && !s.area && !s.project;
   console.log(`[sessions] auto area: ${r.why}${t ? ` ${t.k}${t.k === "klar" ? ` ${t.at.area}${t.at.project ? `/${t.at.project}` : ""}` : ""}` : ""} in ${r.ms} ms${ok ? "" : " (verworfen)"}`);
   if (!s) return r;
-  const patch: Partial<SessionRecord> = { areaPending: undefined };
-  if (ok && t?.k === "wegwerf" && !o.kept) patch.throwaway = true;
-  if (ok && t?.k === "unklar" && t.options.length) patch.areaAsk = t.options.map((o) => {
-    const p = projectOf(o.area, o.project);
-    return p && !p.closed ? { ...o, projectName: p.name } : { area: o.area, project: null };
-  });
-  if (ok && t?.k === "klar") {
-    Object.assign(patch, { area: t.at.area, areaAuto: true });
-    const p = projectOf(t.at.area, t.at.project);
-    if (p && !p.closed) Object.assign(patch, { project: p.id, projectAuto: true, ctxDue: p.id });
-  }
-  update(s.harness, s.native, patch);
+  update(s.harness, s.native, { areaPending: undefined, ...(ok && !(o.kept && t?.k === "wegwerf") ? placed(t) : {}) });
   file.flush();
   return r;
+}
+
+/** The Bereiche by their newest session, for the suggestions. */
+const recentAreas = () => [...new Set(Object.values(file.value.sessions).filter((s) => s.area && !s.parent).sort((a, b) => b.createdAt - a.createdAt).map((s) => s.area!))];
+
+/** What a sorting result changes on the record. */
+function placed(t: Triage | null): Partial<SessionRecord> {
+  const open = (o: Place) => { const p = projectOf(o.area, o.project); return p && !p.closed ? p : null; };
+  if (t?.k === "wegwerf") return { throwaway: true };
+  if (t?.k === "unklar" && t.options.length) return { areaAsk: t.options.map((o) => { const p = open(o); return p ? { ...o, projectName: p.name } : { area: o.area, project: null }; }) };
+  if (t?.k !== "klar") return {};
+  const p = open(t.at);
+  return { area: t.at.area, areaAuto: true, ...(p ? { project: p.id, projectAuto: true, ctxDue: p.id } : {}) };
+}
+
+/* ---------- A call finds its Bereich ----------
+ * Alex, 29 Dec: calls are sorted too, but only after a few sentences, since the first message is often just "Kannst du
+ * mich hören". What he says is kept on the record until then (`callSort`), so a restart loses nothing and sorts nothing
+ * twice: with enough said (callTopic.ts) in the background, else once when the call ends (his client says so, the watch's
+ * socket closes, or nothing was said for CALL_QUIET_MS). The same model and the same care as triageLater. With a Bereich
+ * only the project is looked for, set when both answers name it. Never a throwaway question, and the call's
+ * Unter-Sessions stay where they are. One answered try ends it; a failed one (time limit, error, another form) may be
+ * repeated twice. Nothing of it reaches the voice. */
+/** Nothing said for this long: the call is over, or its broken line did not come back (web phone.ts GOES_ON_MS). */
+export const CALL_QUIET_MS = 10 * 60_000;
+const CALL_TRIES = 3;
+const callsSorting = new Set<string>();
+
+/** Alex said `text` in a call that is not sorted yet. */
+export function callSaid(id: string, text: string) {
+  const s = file.value.sessions[id];
+  const t = spokenText(text).slice(0, 1000);
+  if (!s?.callSort || !t) return;
+  file.update((v) => (v.sessions[id].callSort = { ...s.callSort!, said: [...s.callSort!.said, t].slice(-12), at: Date.now() }));
+  if (enough(file.value.sessions[id].callSort!.said)) void sortCall(id);
+}
+
+/** The call is over: sorted by what was said, when that is more than a hearing check. */
+export function callEnded(id: string) {
+  const c = file.value.sessions[id]?.callSort;
+  if (c && something(c.said)) void sortCall(id);
+}
+
+/** Calls whose client never said that they ended (closed, crashed, a restart in between). */
+export function sweepCalls(now = Date.now()) {
+  for (const s of Object.values(file.value.sessions)) if (s.callSort && now - s.callSort.at > CALL_QUIET_MS) callEnded(s.id);
+}
+
+async function sortCall(id: string) {
+  if (callsSorting.has(id)) return;
+  callsSorting.add(id);
+  try {
+    const s = file.value.sessions[id];
+    const c = s?.callSort;
+    if (!s || !c) return;
+    const { area, project = null } = s;
+    const text = area ? callText(c.said, 680) : callText(c.said);
+    const r = area ? await autoProject(area, text, autoLimit ?? AUTO_LATER_MS, true) : await triage(text, recentAreas(), autoLimit ?? AUTO_LATER_MS, true);
+    const now = file.value.sessions[id];
+    // Alex chose meanwhile (a place, "Ohne Bereich", the archive): that stays.
+    const ok = !!now?.callSort && now.area === area && (now.project ?? null) === project;
+    console.log(`[sessions] call ${area ? "project" : "area"}: ${r.why} in ${r.ms} ms${ok ? "" : " (verworfen)"}`);
+    if (!ok) return;
+    if (["timeout", "error", "invalid"].includes(r.why)) {
+      const tries = (now.callSort!.tries ?? 0) + 1;
+      update(now.harness, now.native, { callSort: tries < CALL_TRIES ? { ...now.callSort!, tries } : undefined });
+      return;
+    }
+    const patch: Partial<SessionRecord> = { callSort: undefined };
+    if ("triage" in r) Object.assign(patch, r.triage?.k === "wegwerf" ? {} : placed(r.triage));
+    else {
+      const p = projectOf(area, r.project);
+      if (p && !p.closed) Object.assign(patch, { project: p.id, projectAuto: true, ctxDue: p.id });
+    }
+    update(now.harness, now.native, patch);
+    file.flush();
+  } finally {
+    callsSorting.delete(id);
+  }
 }
 
 /** How long a throwaway question stays in the lists after its last activity (Jeff's proposal, not Alex's number). */
@@ -1200,7 +1274,7 @@ export function reopenSession(id: string) {
 export function archiveSession(id: string, archived: boolean) {
   const { s } = byId(id);
   if (s.ghost && !s.side) return archived ? endGhost(id) : keepGhost(id);
-  update(s.harness, s.native, { archived, autoHidden: undefined, areaPending: undefined, ...(archived ? { areaAsk: undefined } : { throwaway: undefined }) });
+  update(s.harness, s.native, { archived, autoHidden: undefined, areaPending: undefined, callSort: undefined, ...(archived ? { areaAsk: undefined } : { throwaway: undefined }) });
   mirror(s, { type: archived ? "archive" : "unarchive" });
   return file.value.sessions[s.id];
 }
@@ -1271,7 +1345,7 @@ export async function sendAsAlex(id: string, text: string, files: Upload[] = [],
   }
   await sendOwn(h, s, text, files);
   alexWrote(s.id, true, text);
-  if (voice) markVoice(s.id);
+  if (voice) markVoice(s.id, text);
   return { ok: true };
 }
 
@@ -1293,6 +1367,9 @@ export function byId(id: string) {
 
 /** Hermes has no such session (any more): the gateway says not_found, REST answers 404. */
 export const missingHistory = (e: unknown) => /^not_found$|\/messages\S*: 404\b/.test(String((e as Error)?.message ?? e));
+
+/** A client from before `call`: only its calls name an origin, or start with these words while spoken (iPhone, watch). */
+const oldCall = (b: any) => (typeof b.voiceFrom === "string" && !!b.voiceFrom) || b.voice === true && b.title === "Gespräch mit Jeff" && b.titleSource === "derived";
 
 export function sessionRoutes() {
   // /api/media serves a file outside Hermes' cache only when this session's answers name it (hermes/media.ts).
@@ -1342,9 +1419,11 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), ghost: b.ghost === true, project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), ghost: b.ghost === true, project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null, call: b.call === true || oldCall(b) });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
-    return b.voice === true ? (markVoice(started.id) ?? started) : started;
+    if (b.voice === true) return markVoice(started.id, prompt) ?? started;
+    callSaid(started.id, prompt);
+    return started;
   });
 
   /** /btw (side: true, prompt = the question) and /branch (side: false) from a session's composer. */
@@ -1369,7 +1448,7 @@ export function sessionRoutes() {
     const key = String(b.id ?? b.native ?? "");
     const s = file.value.sessions[key] ?? Object.values(file.value.sessions).find((x) => x.native === key && x.harness === (b.harness ?? "hermes"));
     if (!s) return { ok: false };
-    markVoice(s.id);
+    markVoice(s.id, typeof b.text === "string" ? b.text : "");
     return { ok: true };
   });
 
@@ -1400,6 +1479,15 @@ export function sessionRoutes() {
     const b = await req.body();
     if (!Array.isArray(b.plan)) throw new HttpError(400, "plan: [{ id, old, title }]");
     return { results: backfillTitles(b.plan.filter((x: any) => typeof x?.id === "string" && typeof x.old === "string" && typeof x.title === "string")) };
+  });
+
+  /** The one-time mark for old calls (dry run: scripts/backfill-calls.ts): only the mark, no sorting. */
+  route("POST", "/api/sessions/calls/backfill", async (req) => {
+    const { ids } = await req.body();
+    if (!Array.isArray(ids)) throw new HttpError(400, "ids fehlt");
+    const open = ids.map((id) => file.value.sessions[id]).filter((s) => s?.harness === "hermes" && !s.call);
+    for (const s of open) update(s.harness, s.native, { call: true });
+    return { marked: open.length };
   });
 
   /** Alex renames a session. */
@@ -1476,7 +1564,7 @@ export function sessionRoutes() {
     if (s.state === "replied" && text && !choice) await sendOwn(h, s, text);
     else await h.answer(s.native, { choice, text });
     alexWrote(s.id, true);
-    if (b.voice === true && text) markVoice(s.id);
+    if (b.voice === true && text) markVoice(s.id, text);
     return { ok: true };
   });
 

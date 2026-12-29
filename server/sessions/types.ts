@@ -140,6 +140,12 @@ export type SessionRecord = {
   /** A GPT-Live call Alex started while this session was open: the session it was started from. Only a link
    *  (shown under that session's Unter-Sessions, a note there when the call ends); it never reports back. */
   voiceFrom?: string | null;
+  /** Started as a call with Jeff (GPT Live on the web, Mac, iPhone, iPad, or the watch): said by the client at the start and
+   *  kept for good, whatever is typed in it later. Dictation never sets it. */
+  call?: boolean;
+  /** A call not sorted yet (server/projects/callTopic.ts): what Alex has said so far, when he said the last of it, and how
+   *  often sorting it failed. Gone once it is sorted or Alex chose himself. */
+  callSort?: { said: string[]; at: number; tries?: number } | null;
   /** "Als Gespräch speichern": true = shown as a conversation in Meetings, false = never, missing = by voice. */
   conversation?: boolean | null;
   createdAt: number;
@@ -152,7 +158,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number; /** The message goes out without it when attaching fails (GPT Live's still). */ optional?: boolean };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch": in a Bereich the small model picks the project; without one (Jeff's page) the Bereich too. */ autoProject?: boolean; /** A Wegwerf-Chat (SessionRecord.ghost). */ ghost?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch": in a Bereich the small model picks the project; without one (Jeff's page) the Bereich too. */ autoProject?: boolean; /** A Wegwerf-Chat (SessionRecord.ghost). */ ghost?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** Started as a call (GPT Live, the watch). */ call?: boolean; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;

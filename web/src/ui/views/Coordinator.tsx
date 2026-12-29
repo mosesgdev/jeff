@@ -14,7 +14,7 @@ import { Bar } from "../Bar.tsx";
 import { ListButton } from "../Split.tsx";
 import { ProjectBack, type From } from "./ProjectBack.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
-import { Button, Composer, Icon, IconButton, JeffAvatar, cx } from "../ui.tsx";
+import { Button, CallMark, Composer, Icon, IconButton, JeffAvatar, cx } from "../ui.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
 import { Glyph } from "./SessionTree.tsx";
 import { SessionView } from "./Session.tsx";
@@ -23,13 +23,13 @@ import type { Jump } from "./chat/Rich.tsx";
 const fail = (e: unknown) => info(`Hat nicht geklappt: ${e instanceof Error ? e.message : String(e)}`);
 
 /** The project's head line, as on its own view (Bereich.tsx): back to the Bereich, the name, "…", a quiet word. */
-export function ProjectHead({ area, project, sub, menu, note, onBack, onOpenSide, from }: { /** the session Alex came from: the way back is that session */ from?: From | null; area: AreaLook; project: Project; sub: string; menu: CtxItem[]; /** the chat's "Link im Browser" */ note?: ReactNode; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
+export function ProjectHead({ area, project, sub, menu, note, onBack, onOpenSide, from, toProject }: { /** settings: back is the project itself */ toProject?: boolean; /** the session Alex came from: the way back is that session */ from?: From | null; area: AreaLook; project: Project; sub: string; menu: CtxItem[]; /** the chat's "Link im Browser" */ note?: ReactNode; onBack: () => void; /** the column is closed: a button with text opens it */ onOpenSide?: () => void }) {
   const ctx = useContextMenu();
   const items = from ? [{ label: `Alle Projekte in ${area.name}`, icon: "left" as const, run: onBack }, ...menu] : menu;
   return (
     <Bar className="rd-phead rd-coord-h" note={note} acts={onOpenSide ? [{ icon: "side", label: "Sessions und Kontext", run: onOpenSide }] : []}>
       <ListButton />
-      <ProjectBack area={area} from={from} onBack={onBack} />
+      <ProjectBack area={area} from={from} onBack={onBack} project={toProject ? project.name : undefined} />
       <Icon name="folder" size={16} />
       <h1 className="rd-h1 rd-bar-text">{project.name}</h1>
       <IconButton icon="dots" size={14} label={`Mehr zu ${project.name}`} aria-haspopup="menu" aria-expanded={ctx.isOpen} onClick={(e) => ctx.showAt(e.currentTarget, items)} />
@@ -120,6 +120,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
         <span className="rd-cs-txt">
           <span className={cx("rd-cs-t", kind.k === "neu" && "strong")}>
             {isT3(s) && <span className="st-run t3">T3</span>}
+            <CallMark s={s} size={12} />
             <span className="rd-tr">{s.title}</span>
           </span>
           {line && <span className="rd-cs-l">{line}</span>}
@@ -201,7 +202,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
 
 /** "Einstellungen" of a project: the coordinator on or off, how many of its sessions at once, what a session gets at
  *  its start, the project page. Saved in the front matter of its context.md (server/projects/index.ts setSettings). */
-export function ProjectSettings({ area, project, menu, onBack, onOpenPage, from }: { from?: From | null; area: AreaLook; project: Project; menu: CtxItem[]; onBack: () => void; onOpenPage: (path: string) => void }) {
+export function ProjectSettings({ area, project, menu, onBack, onOpenPage }: { area: AreaLook; project: Project; menu: CtxItem[]; onBack: () => void; onOpenPage: (path: string) => void }) {
   const st = useCoordinator(area.id, project.id);
   const page = useProjectPage(area.id, project.id);
   const ctx = useContextMenu();
@@ -235,7 +236,7 @@ export function ProjectSettings({ area, project, menu, onBack, onOpenPage, from 
   const n = (k: number) => `höchstens ${k}`;
   return (
     <div className="rd-pad rd-pset-pad">
-      <ProjectHead area={area} project={project} sub="Einstellungen" menu={menu} onBack={onBack} from={from} />
+      <ProjectHead area={area} project={project} sub="Einstellungen" menu={menu} onBack={onBack} toProject />
       <div className="rd-bscroll">
         <div className="rd-pset">
           <div className="rd-pset-row">

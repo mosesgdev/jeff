@@ -189,7 +189,7 @@ actor WatchActions {
         }
         id = s.id
       } else {
-        let data = try await server.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": t, "voice": true])
+        let data = try await server.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": t, "voice": true, "call": true])
         let s = try JSONDecoder().decode(Session.self, from: data)
         server.setChatSession(s.id)
         id = s.id

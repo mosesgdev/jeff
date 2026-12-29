@@ -197,6 +197,7 @@ final class WatchSendOnceTests: XCTestCase {
     await fulfillment(of: [told], timeout: 1)
     XCTAssertEqual(said, "Drei laufen.")
     XCTAssertEqual(server.posts.first?.path, "/api/sessions/start")
+    XCTAssertEqual(server.posts.first?.body["call"] as? Bool, true)
     XCTAssertEqual(server.posts.first?.body["voice"] as? Bool, true)
     XCTAssertEqual(server.chat, "hermes~new")
   }

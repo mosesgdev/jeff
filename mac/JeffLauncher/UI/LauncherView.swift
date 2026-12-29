@@ -278,6 +278,7 @@ struct RowView: View {
       HStack(spacing: 10) {
         mark.frame(width: M.markSlot, height: M.markSlot).measure("row\(index).mark")
         HStack(spacing: 6) {
+          if session?.call == true { CallMark() }
           Text(title).font(M.title).foregroundStyle(M.ink).lineLimit(1).truncationMode(.tail).layoutPriority(1).measure("row\(index).title")
           if let sub { Text(sub).font(M.meta).foregroundStyle(M.muted).lineLimit(1).truncationMode(.tail) }
         }
@@ -293,6 +294,15 @@ struct RowView: View {
     .background(on ? M.sel : .clear, in: RoundedRectangle(cornerRadius: M.rowRadius, style: .continuous))
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(on ? .isSelected : [])
+  }
+
+  /// The row's session, for the phone before a call's title.
+  private var session: Session? {
+    switch row {
+    case .need(let s), .recent(let s): s
+    case .hit(let h): if case .session(let s) = h.target { s } else { nil }
+    default: nil
+    }
   }
 
   private var isNeed: Bool { if case .need = row { true } else { false } }
@@ -431,6 +441,11 @@ struct Quiet: View {
 }
 
 /// A session's mark: its Bereich's swatch, Jeff's still for his own sessions, T3's logo for T3 Code.
+/// A session that started as a call with Jeff (Session.call): as on the web and the iPhone.
+struct CallMark: View {
+  var body: some View { Image(systemName: "phone").font(.system(size: 11)).foregroundStyle(M.muted).accessibilityLabel("Anruf") }
+}
+
 struct SessionMark: View {
   let session: Session
   let jeff: JeffStore
@@ -526,7 +541,10 @@ struct ReplyContext: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let s = session {
-        Text(HomeStatus.btwTitle(s).title).font(M.title).foregroundStyle(M.ink).lineLimit(1)
+        HStack(spacing: 6) {
+          if s.call == true { CallMark() }
+          Text(HomeStatus.btwTitle(s).title).font(M.title).foregroundStyle(M.ink).lineLimit(1)
+        }
         Text(s.ask?.question ?? s.preview ?? "\(agent) wartet auf deine Antwort.").font(M.body).foregroundStyle(M.ink2).lineLimit(6)
           .fixedSize(horizontal: false, vertical: true)
       }

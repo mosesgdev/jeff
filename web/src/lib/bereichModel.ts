@@ -6,13 +6,14 @@
 //                  last activity (Alex, 23 Dec: never folded away, "aus den Augen aus dem Sinn")
 //   Ohne Projekt   the same for sessions without a project
 //   (right column) Zuletzt fertig: opened answers, closed and idle sessions
-// Unter-Sessions sit under their parent while they run or wait; finished ones are only counted (+N).
+// Unter-Sessions sit under their parent while they run or wait; finished ones are only counted (+N). One whose parent
+// is in another Bereich (in a project's view: another project) is a row of its own (homeStatus.ts nestedIn).
 // Counts are the rows that show the word, child rows included (the head line "1 braucht dich · 3 laufen" is the
 // sum of what is below). The iPhone builds the same in ios/Jeff/Views/Bereich.swift.
 import type { Session } from "./sessions.ts";
 import type { Project } from "./projects.ts";
 import { isActiveCoordinator } from "./coordinator.ts";
-import { kindOf, ownKind, type HomeKind } from "./homeStatus.ts";
+import { kindOf, nestedIn, ownKind, type HomeKind } from "./homeStatus.ts";
 import { activeOf, byActivity, lastActive } from "./sessionOrder.ts";
 
 export type BRow = { s: Session; kind: HomeKind; /** running or waiting children, shown under it */ kids: Session[]; /** finished children, only counted */ more: number };
@@ -39,13 +40,13 @@ export type BereichModel = {
 const isOpen = (k: HomeKind) => k.k === "run" || k.k === "neu";
 const add = (c: BCount, k: HomeKind) => (k.k === "need" ? c.need++ : k.k === "run" ? c.run++ : k.k === "neu" ? c.neu++ : 0);
 
-/** `projects` null while loading: sessions keep their project id then (shown under its id). */
-export function bereichModel(sessions: Session[], area: string, projects: Project[] | null, now = Date.now()): BereichModel {
-  const byId = new Map(sessions.map((s) => [s.id, s]));
+/** `projects` null while loading: sessions keep their project id then (shown under its id). `only`: the project's own
+ *  view, a list of its own: a child whose parent is in another project is a row there. */
+export function bereichModel(sessions: Session[], area: string, projects: Project[] | null, now = Date.now(), only?: string | null): BereichModel {
   // A project's coordinator (switched on) is the project's conversation, not a row: its sub-sessions stand in the
   // project like any session, and it only adds what waits for Alex or is new from it, never "läuft".
   const coord = (s: Session | undefined) => !!s && isActiveCoordinator(s, projects);
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived && !coord(byId.get(s.parent));
+  const nested = nestedIn(sessions, (p) => (p.area ?? "") === area && (!only || p.project === only) && !coord(p));
   const kidsBy = new Map<string, Session[]>();
   for (const k of sessions) if (!k.archived && nested(k)) kidsBy.set(k.parent!, [...(kidsBy.get(k.parent!) ?? []), k]);
   const kidsOf = (id: string) => (kidsBy.get(id) ?? []).sort(byActivity());
