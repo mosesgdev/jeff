@@ -47,6 +47,11 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var project: String? = nil
   /// The project came from "Automatisch" in the start composer (server/projects/auto.ts), not from Alex.
   var projectAuto: Bool? = nil
+  /// Jeff sorted it after a start without a Bereich (server/projects/triage.ts): he chose the Bereich, or he asks
+  /// (one tap answers, Views/AreaAsk.swift), or it was a throwaway question, put away after a day without activity.
+  var areaAuto: Bool? = nil
+  var areaAsk: [AreaSuggestion]? = nil
+  var autoHidden: Bool? = nil
   /// The project whose coordinator this session is (server/projects/coordinator.ts): its one fixed conversation.
   var coordinator: String? = nil
   /// The Hermes profile the session runs on (nil = default).
@@ -99,6 +104,13 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var finished: Bool { state == .done || state == .failed }
   var isApproval: Bool { state == .waiting && (preview ?? "").hasPrefix("Freigabe:") }
   var updated: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+/// One of Jeff's suggestions where a session belongs.
+struct AreaSuggestion: Decodable, Hashable, Sendable {
+  let area: String
+  var project: String? = nil
+  var projectName: String? = nil
 }
 
 struct SessionWorker: Decodable, Hashable, Sendable {

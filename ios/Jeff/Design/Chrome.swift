@@ -380,7 +380,7 @@ struct ChatHeader<Trailing: View>: View {
               avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
             }
           }
-          if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { pill }
+          if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Zuordnung ändern") } else { pill }
           if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, T.s3) }
         }
         // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
@@ -429,7 +429,7 @@ struct ChatHeader<Trailing: View>: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
-      if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Projekt ändern") } else { words }
+      if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Zuordnung ändern") } else { words }
     } trail: {
       if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).fixedSize() }
       trailing

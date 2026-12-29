@@ -482,3 +482,65 @@ for (const width of [1926, 955])
     assert.deepEqual([end.text, end.icon], ["Beenden", false]);
     await page.close();
   });
+
+// Where a session from Jeff's page belongs (Alex, 29 Dec; views/AreaAsk.tsx): Jeff asks above the composer, one click
+// settles it; what he chose himself stands in the head and can be changed there.
+const posts = (page: Page) => page.evaluate(() => (window as unknown as { posts: unknown[] }).posts);
+describe("Bereich automatisch", { concurrency: 3 }, () => {
+  test("the question: on the chat's lane, nothing cut, hit areas 40px and apart, at every width", async () => {
+    const page = await open(1900, "ask=1");
+    await freeWidth(page);
+    for (const w of [300, 360, 420, 560, 1000]) {
+      await at(page, w);
+      const g = await page.evaluate(() => {
+        const row = document.querySelector(".rd-aask")!;
+        const r = row.getBoundingClientRect();
+        const chat = document.querySelector(".rd-chat")!.getBoundingClientRect();
+        const comp = document.querySelector(".rd-ses-c .rd-scomp")!.getBoundingClientRect();
+        const box = [...row.querySelectorAll<HTMLElement>("button")].map((e) => {
+          const b = e.getBoundingClientRect();
+          const c = getComputedStyle(e, "::before");
+          return { l: b.left + parseFloat(c.left), r: b.right - parseFloat(c.right), t: b.top + parseFloat(c.top), b: b.bottom - parseFloat(c.bottom), hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest("button") === e, inside: b.right <= r.right + 0.5 };
+        });
+        const cross = box.some((a, i) => box.slice(i + 1).some((c) => Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.5 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.5));
+        return { n: box.length, edge: Math.abs(r.left - chat.left) <= 1 && Math.abs(r.right - chat.right) <= 1, above: r.bottom <= comp.top + 0.5, tall: Math.min(...box.map((b) => b.b - b.t)), cross, ok: box.every((b) => b.hit && b.inside) };
+      });
+      assert.deepEqual(g, { n: 4, edge: true, above: true, tall: 40, cross: false, ok: true }, `${w}px`);
+      assert.deepEqual((await lanes(page)).flatMap((l) => l.bad), []);
+    }
+    await page.close();
+  });
+  for (const [name, want] of [["Muster App · Fehler", { area: "app", project: "fein" }], ["Privat", { area: "privat" }], ["Ohne Bereich", { area: null }]] as const)
+    test(`one click settles it: ${name}`, async () => {
+      const page = await open(1100, "ask=1");
+      await page.locator(".rd-aask button", { hasText: name }).click();
+      await page.waitForSelector(".rd-aask", { state: "detached" });
+      assert.deepEqual(await posts(page), [["move", want]]);
+      await page.close();
+    });
+  test("Jeff's own choice: Bereich and project in the head, the menu changes the Bereich", async () => {
+    const page = await open(1440, "area=auto");
+    const pill = page.locator(".rd-pauto");
+    assert.match((await pill.textContent())!, /Muster App · Fehler.*automatisch/);
+    assert.equal(await page.locator(".rd-aask").count(), 0);
+    await pill.click();
+    await page.locator(".rd-ctxm:not(.out) .rd-mi", { hasText: "Musterfirma" }).click();
+    await page.waitForSelector(".rd-pauto", { state: "detached" });
+    assert.deepEqual(await posts(page), [["move", { area: "firma" }]]);
+    await page.close();
+  });
+  test("Jeff's own choice never runs over", async () => {
+    const page = await open(1900, "area=auto&run=1&srv=2");
+    await freeWidth(page);
+    for (let w = 300; w <= 1000; w += 50) clean(await at(page, w), "Bereich automatisch");
+    await page.close();
+  });
+  test("a question that was put away says so and comes back with one click", async () => {
+    const page = await open(955, "hidden=1");
+    assert.match((await page.locator(".rd-aask").textContent())!, /Ausgeblendet/);
+    await page.getByRole("button", { name: "Wieder zeigen" }).click();
+    await page.waitForSelector(".rd-aask", { state: "detached" });
+    assert.deepEqual(await posts(page), [["archive", { archived: false }]]);
+    await page.close();
+  });
+});

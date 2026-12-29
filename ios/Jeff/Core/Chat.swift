@@ -121,7 +121,8 @@ final class Chat {
         try await store.send(s, t, files: files, line: line)
       } else {
         if !command { opener = line }
-        try await start(["area": NSNull(), "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json), "voice": Spoken.most(of: t)], store)
+        // Without a Bereich: Jeff sorts it himself after the start (server/projects/triage.ts).
+        try await start(["area": NSNull(), "project": NewSessionComposer.auto, "title": Chat.title(t, files), "prompt": t, "files": files.map(\.json), "voice": Spoken.most(of: t)], store)
       }
     } catch {
       opener = nil

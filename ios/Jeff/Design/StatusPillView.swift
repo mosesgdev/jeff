@@ -173,7 +173,7 @@ struct StatusDetails: View {
 }
 
 /// The pill gives a little under the finger (web --press).
-private struct PillPress: ButtonStyle {
+struct PillPress: ButtonStyle {
   @Environment(\.accessibilityReduceMotion) private var still
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.scaleEffect(configuration.isPressed && !still ? 0.96 : 1).animation(.easeOut(duration: 0.15), value: configuration.isPressed)

@@ -278,6 +278,14 @@ export function pageOf(area: string, id: string) {
   return { project: p, path, page: readPage(VAULTS(), path) ?? parsePage("") };
 }
 
+/** What a Bereich is, from its own context.md (its Ziel, else its beginning), else null: for sorting a session into
+ *  one (server/projects/triage.ts). */
+export function areaPage(area: string): string | null {
+  const dir = vaultOf(area).dir;
+  const page = dir ? readPage(VAULTS(), join(dir, "context.md")) : null;
+  return page?.goal ?? page?.intro ?? null;
+}
+
 /** The block a new session in this project gets once, with its first message (PRODUCT.md "Projektkontext beim
  *  Start"). null without a project, for an empty template, or when the vault cannot be read: then nothing is
  *  attached. Never throws: a session start must never fail on the vault. */
