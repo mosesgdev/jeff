@@ -1,6 +1,6 @@
 // The Seitenleiste (DESIGN.md §12 "Seitenleiste"; Alex, 29 Dec): the way to everything that is not on the start page.
-// Mail, Kalender and Jeff's chat on top, then what waits, runs and is new, the Bereiche with their coordinators, and what
-// is seen, older or hidden behind one line each. At its foot Alex's face (settings), the search and a new session.
+// Jeff's chat, Mail and Kalender on top, right under them the Bereiche with their projects, then what waits, runs and is new,
+// and what is seen, older or hidden behind one line each. At its foot Alex's face (settings), the search and a new session.
 import SwiftUI
 
 /// The sessions of every Bereich by what they are now, each row once (the rules are Home's, Core/HomeStatus.swift).
@@ -14,12 +14,14 @@ struct SideList {
   var running = 0, fresh = 0
   /// Rows per Bereich; "" = without one.
   var count: [String: Int] = [:]
+  /// What needs Alex per Bereich, children included.
+  var waits: [String: Int] = [:]
 
   init(_ sessions: [Session], areas: [Area], now: Double) {
     let groups = HomeStatus.groups(sessions, areas: areas, now: now)
     var shown = Set<String>()
     for g in groups {
-      running += g.run; fresh += g.neu
+      running += g.run; fresh += g.neu; waits[g.id] = g.need + g.blocked
       for r in g.rows {
         switch r.kind {
         case .need: need.append(r)
@@ -62,6 +64,16 @@ struct SideMenu: View {
   @State private var more: Set<String> = []
   /// Its order holds while it is out (DESIGN.md "Sessionliste: Ordnung").
   @State private var order = HeldOrder()
+  /// The Bereiche whose projects are out, kept on this device.
+  @AppStorage(SideMenu.foldKey) private var folds = ""
+  private var folded: Set<String> {
+    get { Set(folds.split(separator: "\n").map(String.init)) }
+    nonmutating set { folds = newValue.sorted().joined(separator: "\n") }
+  }
+  static let foldKey = "sideProjects"
+  /// Bereiche whose projects did not load.
+  @State private var missed: Set<String> = []
+  @Environment(\.accessibilityReduceMotion) private var still
   @FocusState private var typing: Bool
   static let fresh = 4
 
@@ -70,7 +82,7 @@ struct SideMenu: View {
     let l = SideList(store.sessions, areas: areas, now: store.clock)
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        if query.trimmingCharacters(in: .whitespaces).isEmpty { places; lists(l); bereiche(l, areas); rest(l) } else { found(areas) }
+        if query.trimmingCharacters(in: .whitespaces).isEmpty { places; bereiche(l, areas); lists(l); rest(l) } else { found(areas) }
       }
       .padding(.horizontal, T.pad + T.inset).padding(.bottom, T.s6)
     }
@@ -90,9 +102,9 @@ struct SideMenu: View {
   // MARK: Rows
 
   @ViewBuilder private var places: some View {
+    row("Jeffs Chat", icon: "bubble.left") { nav.ask() }
     row("Mail", icon: "envelope", on: nav.tab == 3) { nav.tapTab(3) }
     row("Kalender", icon: "calendar") { nav.side = false; nav.calendar = true }
-    row("Jeffs Chat", icon: "bubble.left") { nav.ask() }
   }
 
   @ViewBuilder private func lists(_ l: SideList) -> some View {
@@ -106,17 +118,82 @@ struct SideMenu: View {
     if !store.sessionsLoaded, store.sessions.isEmpty { EmptyLine(text: store.error ?? "Lädt …").padding(.top, T.s3) }
   }
 
+  /// Right under the places, before the sessions: a name opens the Bereich, its own arrow folds the projects out under it
+  /// (Alex, 29 Dec: "wie kommen wir zu den Bereichen/Projekten?").
   @ViewBuilder private func bereiche(_ l: SideList, _ areas: [Area]) -> some View {
     section("Bereiche")
-    row("Ohne Bereich", count: l.count[""]) { Circle().strokeBorder(T.ink2, lineWidth: 1.2).frame(width: 22, height: 22) } action: { nav.loose() }
     ForEach(areas) { a in
-      row(a.label, on: nav.tab == 0 && nav.area == a.id, count: l.count[a.id]) { AreaTile(area: a) } action: { nav.pick(a.id) }
-      // Each Bereich's coordinators under it: one tap to any of them.
-      ForEach(store.coordinated(a.id)) { p in
-        row(p.name, quiet: true) { Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 13)).foregroundStyle(T.ink3) } action: { nav.pick(ProjectPlace(area: a.id, id: p.id)) }
-          .accessibilityLabel("Koordinator \(p.name), \(a.label)")
+      let list = store.projects[a.id]?.projects.filter { $0.closed == nil }
+      let out = folded.contains(a.id) && list?.isEmpty != true
+      HStack(spacing: 0) {
+        areaRow(a, waits: Self.waits(l, a.id, store.eingang), count: l.count[a.id] ?? 0)
+        // The numbers stand in one column, with an arrow or without.
+        if list?.isEmpty != true { arrow(a, out) } else { Color.clear.frame(width: T.round, height: 1) }
+      }
+      .background { if nav.tab == 0 && nav.area == a.id { RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(T.surface).padding(.horizontal, -T.gap) } }
+      if out {
+        if let list { ForEach(list, id: \.path) { projectRow($0, a) } }
+        else { EmptyLine(text: missed.contains(a.id) ? "Projekte gerade nicht zu laden." : "Lädt …").padding(.leading, T.s8) }
       }
     }
+    HStack(spacing: 0) {
+      row("Ohne Bereich", count: l.count[""]) { Circle().strokeBorder(T.ink2, lineWidth: 1.2).frame(width: 22, height: 22) } action: { nav.loose() }
+      Color.clear.frame(width: T.round, height: 1)
+    }
+  }
+
+  /// What waits for Alex in a Bereich: its sessions (as under "Braucht dich") and what else of it lies in the Eingang.
+  static func waits(_ l: SideList, _ area: String, _ eingang: [EinItem]) -> Int {
+    (l.waits[area] ?? 0) + eingang.filter { $0.area == area && $0.session == nil }.count
+  }
+
+  private func areaRow(_ a: Area, waits: Int, count: Int) -> some View {
+    Button { nav.pick(a.id) } label: {
+      HStack(spacing: T.gapBar) {
+        AreaTile(area: a).frame(width: 24)
+        Text(a.label).font(.body).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+        if waits > 0 {
+          HStack(spacing: T.s1) { Circle().fill(T.stNeed).frame(width: 7, height: 7); Text("\(waits)").monospacedDigit() }.font(T.ui).foregroundStyle(T.stNeed)
+        } else if count > 0 { Text("\(count)").font(T.ui).monospacedDigit().foregroundStyle(T.ink2) }
+      }
+      .frame(minHeight: T.rowHeight).contentShape(Rectangle())
+    }
+    .buttonStyle(SidePress())
+    .accessibilityLabel(a.label)
+    .accessibilityValue(waits > 0 ? (waits == 1 ? "Etwas wartet auf dich" : "\(waits) warten auf dich") : count > 0 ? "\(count) offen" : "")
+    .accessibilityAddTraits(nav.tab == 0 && nav.area == a.id ? .isSelected : [])
+  }
+
+  private func arrow(_ a: Area, _ out: Bool) -> some View {
+    Button {
+      withAnimation(still ? nil : .snappy(duration: 0.22)) { folded = out ? folded.subtracting([a.id]) : folded.union([a.id]) }
+      if !out { Task { await store.loadProjects(a.id); if store.projects[a.id] == nil { missed.insert(a.id) } else { missed.remove(a.id) } } }
+    } label: {
+      Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
+        .rotationEffect(.degrees(out ? 90 : 0))
+        .frame(width: T.round, alignment: .trailing).frame(minHeight: T.round, maxHeight: .infinity).contentShape(Rectangle())
+    }
+    .buttonStyle(SidePress())
+    .accessibilityLabel("Projekte in \(a.label) \(out ? "zuklappen" : "aufklappen")")
+  }
+
+  /// A project leads to its coordinator, one without to its page (as in the web's list).
+  private func projectRow(_ p: Project, _ a: Area) -> some View {
+    Button { nav.pick(ProjectPlace(area: a.id, id: p.id, page: !p.coordinated)) } label: {
+      HStack(spacing: T.gapBar) {
+        ProjectIcon(id: p.id, name: p.name, size: 20)
+        Text(p.name).font(T.ui).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+        if p.coordinated {
+          if let s = store.coordinatorOf(p), case let k = HomeStatus.own(s, now: store.clock), k.rank <= 2 { StatusMark(kind: k, failed: s.state == .failed, compact: true) }
+          else { Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 13)).foregroundStyle(T.ink3) }
+        }
+      }
+      .padding(.leading, T.s8).frame(minHeight: T.rowHeight).contentShape(Rectangle())
+    }
+    .buttonStyle(SidePress())
+    .accessibilityLabel(p.coordinated ? "Koordinator \(p.name), \(a.label)" : "Projekt \(p.name), \(a.label)")
   }
 
   @ViewBuilder private func rest(_ l: SideList) -> some View {
@@ -171,11 +248,11 @@ struct SideMenu: View {
   private func row(_ label: String, icon: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
     row(label, on: on) { Image(systemName: icon).font(.system(size: 18)).foregroundStyle(T.ink) } action: { action() }
   }
-  private func row<I: View>(_ label: String, on: Bool = false, count: Int? = nil, quiet: Bool = false, @ViewBuilder icon: () -> I, action: @escaping () -> Void) -> some View {
+  private func row<I: View>(_ label: String, on: Bool = false, count: Int? = nil, @ViewBuilder icon: () -> I, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: T.gapBar) {
         icon().frame(width: 24)
-        Text(label).font(quiet ? T.ui : .body).foregroundStyle(quiet ? T.ink2 : T.ink).lineLimit(quiet ? 1 : 2).multilineTextAlignment(.leading)
+        Text(label).font(.body).foregroundStyle(T.ink).lineLimit(2).multilineTextAlignment(.leading)
         Spacer(minLength: 0)
         if let count, count > 0 { Text("\(count)").font(T.ui).monospacedDigit().foregroundStyle(T.ink2) }
       }

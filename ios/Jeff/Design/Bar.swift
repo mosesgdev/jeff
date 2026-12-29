@@ -212,20 +212,23 @@ struct AreaGlow: View {
 
 // MARK: - Bottom
 
-/// Jeff, Eingang and Buzz, straight on the page. Only the chosen symbol is filled and stands on a flat pill.
+/// The places at the foot, straight on the page. Only the chosen symbol is filled and stands on a flat pill.
 struct NavBar: View {
+  /// Which tabs stand here, by AppNav's numbers. Mail (3) can join: three and four share the width by themselves.
+  var tabs = Self.shown
+  static let shown = [0, 1, 2]
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   @Environment(\.accessibilityReduceMotion) private var still
   @Namespace private var space
-  static let names = ["Jeff", "Eingang", "Buzz"]
-  /// The pill; the hit area is the whole third (at least 44 pt high).
+  static let names = ["Jeff", "Eingang", "Buzz", "Mail"]
+  /// The pill; the hit area is the whole step (at least 44 pt high), narrower only where the screen has no room.
   static let pill = CGSize(width: 69, height: 45)
   static let step: CGFloat = 104
   var body: some View {
     let waits = store.count > 0
     HStack(spacing: 0) {
-      ForEach(0..<3, id: \.self) { i in
+      ForEach(tabs, id: \.self) { i in
         let on = nav.tab == i
         Button { withAnimation(still ? nil : .snappy(duration: 0.25)) { nav.tapTab(i) } } label: {
           NavIcon(tab: i, on: on)
@@ -254,8 +257,9 @@ struct NavBar: View {
   static var bottomGap: CGFloat { safeBottom > 0 ? 30 : T.s2 }
 }
 
-/// One of the three symbols: an outline, filled when chosen. Jeff, the tray and the bee are the design's shapes (SF Symbols
-/// has no bee, and its tray is a flat dish); Jeff chosen is his own picture.
+/// One of the symbols. Jeff is always his own full figure, chosen or not, never an outline or grey (Alex, 29 Dec: "jeff
+/// nicht schwarz weiß machen"); the others are an outline, filled when chosen. The tray and the bee are the design's
+/// shapes (SF Symbols has no bee, and its tray is a flat dish).
 struct NavIcon: View {
   let tab: Int
   let on: Bool
@@ -263,10 +267,10 @@ struct NavIcon: View {
     let line = StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
     Group {
       switch (tab, on) {
-      case (0, true): JeffFace(size: 32)
-      case (0, false): JeffOutline().frame(width: 28, height: 28)
+      case (0, _): JeffFace(size: 32)
       case (1, true): TrayShape(filled: true).fill(style: FillStyle(eoFill: true)).frame(width: 21, height: 21)
       case (1, false): TrayShape().stroke(style: line).frame(width: 20, height: 20)
+      case (3, _): Image(systemName: on ? "envelope.fill" : "envelope").font(.system(size: 19))
       case (_, true): BeeFilled().fill(style: FillStyle(eoFill: true)).frame(width: 29, height: 20)
       default: BeeOutline().frame(width: 29, height: 20)
       }
@@ -287,25 +291,6 @@ private extension Path {
   func pen(_ w: CGFloat) -> Path { strokedPath(StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round)) }
 }
 private func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-
-/// Jeff's outline (approved design, 29 Dec): the round head with two eyes under the chef's hat. The design's box: 10 4 112 112.
-struct JeffOutline: Shape {
-  func path(in r: CGRect) -> Path {
-    var hat = Path()
-    hat.move(to: pt(50, 53)); hat.addLine(to: pt(45.5, 42.5))
-    hat.svgArc(12.5, large: false, sweep: true, to: pt(54, 19.5))
-    hat.svgArc(16.5, large: false, sweep: true, to: pt(83.5, 20))
-    hat.svgArc(14, large: false, sweep: true, to: pt(100.5, 45.5))
-    hat.addLine(to: pt(96, 62)); hat.addQuadCurve(to: pt(50, 53), control: pt(73, 53)); hat.closeSubpath()
-    // The head, open where the hat sits.
-    hat.move(to: pt(45.5, 63)); hat.svgArc(30.5, large: true, sweep: false, to: pt(95, 71))
-    var eyes = Path()
-    for x in [59.0, 77] { eyes.move(to: pt(x, 74)); eyes.addLine(to: pt(x, 83)) }
-    var s = hat.pen(6.2); s.addPath(eyes.pen(7))
-    let k = r.width / 112
-    return s.applying(CGAffineTransform(translationX: r.minX - 10 * k, y: r.minY - 4 * k).scaledBy(x: k, y: k))
-  }
-}
 
 /// A rounded square with the paper's dip. 21 × 21; filled, the line is a gap.
 private struct TrayShape: Shape {

@@ -20,7 +20,7 @@ import XCTest
     store.tag.skipEvening(store.clock)
     ChatKeep.shared.draft(StartDraft.key, "", [])
   }
-  override func tearDown() async throws { srv.stop(); ChatKeep.on = was; GhostCarry.held = nil; UserDefaults.standard.removeObject(forKey: TagModel.eveningKey) }
+  override func tearDown() async throws { srv.stop(); ChatKeep.on = was; GhostCarry.held = nil; UserDefaults.standard.removeObject(forKey: SideMenu.foldKey); UserDefaults.standard.removeObject(forKey: TagModel.eveningKey) }
 
   private func make<T: Decodable>(_ t: T.Type, _ j: [String: Any]) -> T { try! JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: j)) }
   private func list(_ a: String, _ ps: [(String, String, Bool)]) -> ProjectList {
@@ -253,7 +253,7 @@ import XCTest
     try await tap("Blau", w)
     XCTAssertEqual(srv.sent("/w1/answer").last?["text"] as? String, "Nimm Blau", "die Antwort der Option geht an die Session")
     try await tap("Sessions", w)
-    for n in ["Mail", "Kalender", "Jeffs Chat", "Läuft gerade", "Kind davon", "2 weitere neue", "Ohne Bereich", "Koordinator Uhr, Muster App", "Profil und Einstellungen", "Neue Session"] { _ = try await see(n, w) }
+    for n in ["Mail", "Kalender", "Jeffs Chat", "Läuft gerade", "Kind davon", "2 weitere neue", "Ohne Bereich", "Projekte in Muster App aufklappen", "Profil und Einstellungen", "Neue Session"] { _ = try await see(n, w) }
     try snap(w, "leiste")
     try await tap("2 weitere neue", w); _ = try await see("Neu 6", w)
     try await tap("Menü schließen", w)
@@ -274,6 +274,65 @@ import XCTest
     try await tap("Menü", w); try await tap("Muster App", w)
     XCTAssertEqual(field(w)?.accessibilityLabel, "Neue Session in Muster App", "im Bereich schreibt das Feld dorthin")
     try await tap("Jeff", w); XCTAssertEqual(field(w)?.accessibilityLabel, "Frag Jeff", "Jeff führt zur Startseite")
+  }
+
+  /// From the Seitenleiste to a Bereich, a project's coordinator, a project without one, and Mail.
+  func testTheWaysToBereichProjectAndMail() async throws {
+    try XCTSkipIf(pad, "iPhone"); try tree(true); defer { try? tree(false) }
+    full()
+    let w = try await open()
+    try await tap("Menü", w)
+    let area = try await see("Muster App", w), mail = try await see("Kalender", w), run = try await see("Braucht dich", w)
+    XCTAssertGreaterThan(area.accessibilityFrame.minY, mail.accessibilityFrame.minY); XCTAssertLessThan(area.accessibilityFrame.maxY, run.accessibilityFrame.minY, "Bereiche stehen vor den Sessions")
+    XCTAssertLessThan(area.accessibilityFrame.maxY, w.bounds.height * 0.6, "ohne Scrollen sichtbar")
+    XCTAssertEqual(area.accessibilityValue, "Etwas wartet auf dich")
+    XCTAssertNil(find(w, "Koordinator Uhr"), "zugeklappt")
+    let arrow = try await see("Projekte in Muster App aufklappen", w)
+    XCTAssertGreaterThanOrEqual(arrow.accessibilityFrame.width, 44); XCTAssertGreaterThanOrEqual(arrow.accessibilityFrame.height, 44)
+    try await tap("Projekte in Muster App aufklappen", w)
+    XCTAssertEqual(try sideIsOut(w), true, "der Pfeil öffnet nichts")
+    _ = try await see("Koordinator Uhr, Muster App", w); _ = try await see("Projekt Feinschliff, Muster App", w)
+    try snap(w, "projekte")
+    try await tap("Koordinator Uhr", w)
+    XCTAssertFalse(try sideIsOut(w)); _ = try await see("Uhr", w); XCTAssertNil(find(w, "Buzz"), "der Chat des Koordinators, ohne Navigation"); try snap(w, "koordinator")
+    try await tap("Zurück", w)
+    XCTAssertEqual(field(w)?.accessibilityLabel, "Neue Session in Muster App", "zurück steht der Bereich")
+    try await tap("Menü", w); try await tap("Projekt Fein", w)
+    _ = try await see("Feinschliff", w)
+    try snap(w, "projekt")
+    try await tap("Zurück", w); try await tap("Menü", w); try await tap("Muster App", w)
+    XCTAssertEqual(field(w)?.accessibilityLabel, "Neue Session in Muster App", "der Name öffnet den Bereich")
+    try await tap("Menü", w); try await tap("Mail", w)
+    XCTAssertFalse(try sideIsOut(w)); XCTAssertNil(find(w, "Hinzufügen")); try snap(w, "mail")
+  }
+  private func sideIsOut(_ w: UIWindow) throws -> Bool { find(w, "Menü schließen") != nil }
+
+  /// Jeff is the same full figure chosen or not, light and dark; the others change.
+  func testJeffIsAlwaysTheWholeFigure() throws {
+    func px(_ tab: Int, _ on: Bool, _ s: ColorScheme) throws -> Data {
+      let r = ImageRenderer(content: NavIcon(tab: tab, on: on).frame(width: 40, height: 40).background(Color.gray).environment(\.colorScheme, s)); r.scale = 3
+      return try XCTUnwrap(r.uiImage?.pngData())
+    }
+    for s in [ColorScheme.light, .dark] {
+      XCTAssertEqual(try px(0, true, s), try px(0, false, s)); XCTAssertNotEqual(try px(1, true, s), try px(1, false, s)); XCTAssertNotEqual(try px(2, true, s), try px(2, false, s))
+    }
+    XCTAssertNotEqual(try px(0, false, .light), try px(0, false, .dark), "im Dunkeln seine dunkle Fassung")
+  }
+
+  /// Three or four symbols (Mail) stand in the navigation without any change to it, also on the narrowest phone.
+  func testTheNavigationHoldsThreeOrFour() async throws {
+    try tree(true); defer { try? tree(false) }
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    for (tabs, width) in [([0, 1, 2], 320.0), ([0, 1, 2, 3], 320), ([0, 1, 2, 3], 402)] {
+      let w = UIWindow(windowScene: scene); w.frame = CGRect(x: 0, y: 0, width: width, height: 200)
+      w.rootViewController = UIHostingController(rootView: NavBar(tabs: tabs).environment(store).environment(AppNav())); w.makeKeyAndVisible(); defer { w.isHidden = true }
+      var last: CGFloat = 0
+      for t in tabs {
+        let f = try await see(NavBar.names[t], w).accessibilityFrame
+        XCTAssertGreaterThanOrEqual(f.width, 44); XCTAssertGreaterThanOrEqual(f.height, 44); XCTAssertGreaterThanOrEqual(f.minX, last - 0.5, "nichts liegt übereinander"); last = f.maxX
+      }
+      XCTAssertLessThanOrEqual(last, width + 0.5); try snap(w, "nav-\(tabs.count)-\(Int(width))")
+    }
   }
 
   func testNoFieldInTheOtherTabs() async throws {
