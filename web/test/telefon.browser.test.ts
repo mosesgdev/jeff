@@ -203,6 +203,41 @@ for (const width of [900, 955, 1100])
     await p.close();
   });
 
+test("Fokusmodus in a call: the navbar called back never covers the bar, by a click left on it, the window's edge or the keyboard", async () => {
+  for (const width of [955, 1440]) {
+    const p = await open("jeff", { width });
+    await start(p); // the button in the navbar keeps the focus
+    await p.keyboard.press("Control+Shift+F");
+    await p.waitForSelector(".rd-root.focus");
+    await p.waitForFunction(() => !document.documentElement.classList.contains("vt-focus"));
+    const clear = async (what: string) => {
+      await p.waitForFunction(() => getComputedStyle(document.querySelector(".tb")!).opacity === "1");
+      await p.waitForTimeout(200);
+      await bar(p, `${width}, ${what}`);
+      const [b, t] = await Promise.all([p.locator(BAR).boundingBox(), p.locator("header.tb").boundingBox()]);
+      assert.equal(b!.y, 12, "the bar keeps the window's inset (at the very top the Mac app drags the window)");
+      assert.ok(t!.y >= b!.y + b!.height, `${width}, ${what}: the navbar stands under the bar (${t!.y} < ${b!.y + b!.height})`);
+    };
+    await clear("Fokus auf dem Knopf");
+    await p.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await p.waitForFunction(() => getComputedStyle(document.querySelector(".tb")!).opacity === "0");
+    await p.mouse.move(3, 300);
+    await clear("Fensterrand");
+    // from the edge into the navbar
+    const t = (await p.locator("header.tb .tb-sel").boundingBox())!;
+    await p.mouse.move(t.x + 10, t.y + 10, { steps: 12 });
+    await p.locator("header.tb .tb-sel").click();
+    assert.equal(await p.locator(".tb-area .tb-menu").count(), 1);
+    await p.keyboard.press("Escape");
+    // a long transcript opens the bar downwards: the navbar gives way
+    await live(p, `L.emit({ type: "session.input_transcript.delta", delta: ${JSON.stringify("Hallo Jeff, das ist ein langer Satz. ".repeat(12))} })`);
+    await p.getByRole("button", { name: "Mitschrift" }).click();
+    await p.locator("header.tb .tb-sel").focus();
+    await clear("mit Mitschrift");
+    await p.close();
+  }
+});
+
 test("on a phone: fullscreen, made small it goes on in the bar through the app", async () => {
   const p = await open("jeff", { width: 390, height: 800, touch: true });
   await p.locator(".rd-livebtn").first().click();

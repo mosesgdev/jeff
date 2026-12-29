@@ -113,6 +113,7 @@ window.fetch = async (input: any, init?: RequestInit) => {
   if ((init?.method ?? "GET") === "GET") {
     if (wege && p === "/api/projects") return answer({ projects: projects[u.searchParams.get("area") ?? ""] ?? [], vault: "/v", vaultWant: "" });
     if (wege && p === "/api/projects/artifacts/session") return answer({ artifacts: artifacts[u.searchParams.get("id") ?? ""] ?? [] });
+    if (wege && p === "/api/projects/artifacts") return answer({ artifacts: u.searchParams.get("project") === "messe" ? artifacts["hermes~angebot"] : [] });
     if (wege && p === "/api/projects/coordinator") return answer({ session: u.searchParams.get("project") === "messe" ? "hermes~koord" : null, on: true, parallel: 3, running: 0, waiting: [] });
     const f = GET[p];
     const m = /^\/api\/sessions\/([^/]+)\/messages$/.exec(p);

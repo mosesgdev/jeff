@@ -347,11 +347,13 @@ test("Artefakte: a tab with their number, newest first, only this session's; non
   await free.close();
 });
 
+/** The Mac app's shell, empty. */
+const MAC = `const off = () => () => {}, no = async () => {}; window.jeffShell = { kind: "electron", notify: no, setTheme: no, setNav: no, onKey: off, onOpen: off, onNotifyOpen: off, browser: new Proxy({ list: async () => ({ active: null, tabs: [] }), onState: off, onNotice: off }, { get: (t, k) => t[k] ?? (/^on[A-Z]/.test(String(k)) ? off : no) }) }`;
 // Four tabs, "Vollbild", × (Alex' Mac app): the head of the area holds them at every width (29 Dec: 6px too many at 955).
 test("Artefakte beside the browser and the terminal: the switch never runs past the area", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
   page.setDefaultTimeout(8000);
-  await page.addInitScript(`const off = () => () => {}, no = async () => {}; window.jeffShell = { kind: "electron", notify: no, setTheme: no, setNav: no, onKey: off, onOpen: off, onNotifyOpen: off, browser: new Proxy({ list: async () => ({ active: null, tabs: [] }), onState: off, onNotice: off }, { get: (t, k) => t[k] ?? (/^on[A-Z]/.test(String(k)) ? off : no) }) }`);
+  await page.addInitScript(MAC);
   await page.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
   await page.goto(url + "#" + encodeURIComponent("bereich:nord|hermes~angebot"));
   await page.getByRole("button", { name: "Nebenbereich" }).click();
@@ -372,4 +374,27 @@ test("Artefakte beside the browser and the terminal: the switch never runs past 
   }
   assert.deepEqual(bad, []);
   await page.close();
+});
+
+test("an artifact in the coordinator's column opens beside its conversation, as in a session; the view stays", async () => {
+  for (const width of [1440, 860]) {
+    const page = await browser.newPage({ viewport: { width, height: 860 } });
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(MAC);
+    await page.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
+    await page.goto(url + "#" + encodeURIComponent("bereich:nord/messe"));
+    await page.waitForSelector(".rd-coord .rd-ses-row");
+    if (width < 900) await page.getByRole("button", { name: "Sessions und Kontext" }).click();
+    await page.getByRole("tab", { name: /Artefakte/ }).click();
+    await page.locator(".rd-art-row").first().click();
+    await pane(page).waitFor();
+    assert.equal(await pane(page).getByRole("tab", { name: /Browser/ }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("jeff-pane:hermes~koord")!).url), "https://claude.ai/artifact/neu1");
+    assert.equal(await at(page), "bereich:nord/messe");
+    // the same page again after closing
+    await page.keyboard.press("Escape");
+    await pane(page).waitFor({ state: "detached" }).catch(() => {});
+    assert.equal(await pane(page).count(), 0);
+    await page.close();
+  }
 });

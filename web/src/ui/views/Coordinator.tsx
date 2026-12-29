@@ -47,9 +47,13 @@ export const coordMenu = (o: { onSettings: () => void; onDirect: () => void }): 
 
 /** The middle of a coordinated project: its conversation in the session's chat view, or, before Alex's first
  *  message, an empty page with the composer (the conversation is made by that first message, not by switching on). */
+/** The coordinator's conversation: the one the server names, else the one marked on the sessions. */
+const coordinatorOf = (sessions: Session[], area: string, project: string, session?: string | null) =>
+  sessions.find((s) => s.id === session) ?? sessions.find((s) => s.coordinator === project && (s.area ?? "") === area && !s.archived);
+
 export function CoordinatorView({ area, areas, project, sessions, agent, onBack, onSettings, onDirect, onSession, onJump, onOpenSide, from }: { from?: From | null; area: AreaLook; areas: AreaLook[]; project: Project; sessions: Session[]; agent: string; onBack: () => void; onSettings: () => void; onDirect: () => void; onSession: (id: string) => void; onJump?: (j: Jump) => void; /** its column is closed (Alex, 23 Dec): "Sessions und Kontext" in the head opens it */ onOpenSide?: () => void }) {
   const st = useCoordinator(area.id, project.id);
-  const known = sessions.find((s) => s.id === st?.session) ?? sessions.find((s) => s.coordinator === project.id && (s.area ?? "") === area.id && !s.archived);
+  const known = coordinatorOf(sessions, area.id, project.id, st?.session);
   const [sent, setSent] = useState<string | null>(null);
   const [text, setText] = useState("");
   useEffect(() => void (known && setSent(null)), [known]);
@@ -97,7 +101,7 @@ const FERTIG = 6;
 
 /** The column beside the coordinator: "Sessions" (Braucht dich, Läuft, Wartet, Fertig: every session of the project,
  *  the coordinator itself not) and "Kontext" (the project's cards, Projektkontext first). */
-export function CoordSide({ area, project, sessions, kontext, onSession, menuOf, onArtifact, parked }: { /** folded away beside the browser: hidden, its tab and scroll stay */ parked?: boolean; area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[]; onArtifact?: (a: ProjectArtifact) => void }) {
+export function CoordSide({ area, project, sessions, kontext, onSession, menuOf, onArtifact, parked }: { /** folded away beside the browser: hidden, its tab and scroll stay */ parked?: boolean; area: string; project: Project; sessions: Session[]; kontext: ReactNode; onSession: (id: string) => void; menuOf?: (s: Session) => CtxItem[]; /** `beside`: the coordinator's conversation, once there is one */ onArtifact?: (a: ProjectArtifact, beside?: string) => void }) {
   const [tab, setTab] = useState<Tab>("sessions");
   const arts = useProjectArtifacts(area, project.id, sessions);
   const st = useCoordinator(area, project.id);
@@ -173,7 +177,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
         <div className="rd-cs-ctx">{kontext}</div>
       ) : tab === "artefakte" ? (
         <div className="rd-cs-list" role="tabpanel">
-          <ArtifactList list={arts} onOpen={(a) => (onArtifact ? onArtifact(a) : window.open(a.url, "_blank", "noreferrer"))} />
+          <ArtifactList list={arts} onOpen={(a) => (onArtifact ? onArtifact(a, coordinatorOf(sessions, area, project.id, st?.session)?.id) : window.open(a.url, "_blank", "noreferrer"))} />
         </div>
       ) : (
         <div className="rd-cs-list" role="tabpanel">

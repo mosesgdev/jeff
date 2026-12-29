@@ -324,7 +324,7 @@ inset, no radius, no shadow); what has a max-width today (the session's chat col
 width; pages without a sheet (Eingang) keep the 12px inset. Kept per device (`lib/focusMode.ts`, localStorage
 `jeff.focus`). The way back stays in reach: the left window edge (8px) brings the rail (or the navbar, from the top) back
 as an overlay over the content, never pushing it; it stays while the pointer, the keyboard focus or one of its menus is in
-it and leaves 120ms after. ⌘⇧F again, or Esc when nothing else needs Esc (no menu, dialog, open pane or overlay), ends it.
+it and leaves 120ms after. During a call the bar keeps its place and the navbar comes in under it, never over it. ⌘⇧F again, or Esc when nothing else needs Esc (no menu, dialog, open pane or overlay), ends it.
 The first switch-on on a device shows a small hint at the left edge for 5s, never again. The change cross-fades in 140ms
 (View Transitions); reduced motion: at once, the overlay without slide. In the Mac app the traffic lights are hidden while
 it is on (`shell:focus`, `setWindowButtonVisibility`), the window's top 10px stay a drag zone; macOS full screen (⌃⌘F) is
@@ -373,7 +373,7 @@ the conversation from 900px, on by default, its own remembered choice (`jeff.sid
 `jeff.side.off` never hides it); closed, the head shows a small button "Sessions und Kontext" on the right that opens
 it; below 900px it is the sheet from the right. Artefakte: the Claude artifacts of every session of the project (the
 coordinator and its Unter-Sessions too), newest first, a row each (document icon, title, kind · session, time); a click
-opens it like a link. A project without coordinator shows them as a card "Artefakte" under Projektkontext (five, then
+opens it in the Browser beside the conversation, as in a session (29 Dec; without the Mac app like a link). A project without coordinator shows them as a card "Artefakte" under Projektkontext (five, then
 "Alle N anzeigen"). Sessions lists Braucht dich · N, Läuft · N, Wartet · N (a clock, "Startet als Nächste …" / "Platz N in der
 Schlange", an × to remove, "Höchstens N gleichzeitig" under it), Fertig · N (six, then "Alle N anzeigen"); each row is
 mark, title (13.5/500), one line of its note or last words, time in mono. Kontext is the project's cards as in the plain

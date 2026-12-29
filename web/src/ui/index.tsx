@@ -51,7 +51,7 @@ import { SessionTree } from "./views/SessionTree.tsx";
 import { useContextMenu } from "./ContextMenu.tsx";
 import { BrowserPage, useBrowserAgent } from "./views/Browser.tsx";
 import { SessionView } from "./views/Session.tsx";
-import { openBtwOf } from "./views/SessionPane.tsx";
+import { openBtwOf, openUrlBeside } from "./views/SessionPane.tsx";
 import { MeetingView } from "./views/Meeting.tsx";
 import { DocContext, type DocRef, type Jump } from "./views/chat/Rich.tsx";
 import { DocOverlay, DocView } from "./views/DocView.tsx";
@@ -716,7 +716,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
     );
     const side = (parked = false) =>
       coordView && proj ? (
-        <CoordSide key={"cs-" + proj.id} parked={parked} area={a.id} project={proj} sessions={sessions} kontext={ctxSide(false)} onArtifact={(x) => jump({ to: "url", url: x.url, title: x.title })} onSession={openSession} menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openSession(s.id) })} />
+        <CoordSide key={"cs-" + proj.id} parked={parked} area={a.id} project={proj} sessions={sessions} kontext={ctxSide(false)} onArtifact={(x, beside) => (shell() && beside ? (setSheet(false), openUrlBeside(beside, x.url)) : jump({ to: "url", url: x.url, title: x.title }))} onSession={openSession} menuOf={(s) => sessionMenu(s, { areas: [jeffArea, ...areas], onOpen: () => openSession(s.id) })} />
       ) : (
         ctxSide()
       );
