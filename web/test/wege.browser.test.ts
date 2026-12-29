@@ -260,3 +260,30 @@ test("Artefakte: a tab with their number, newest first, only this session's; non
   await pane(free).getByRole("tab", { name: "Artefakte, 1" }).waitFor();
   await free.close();
 });
+
+// Four tabs, "Vollbild", × (Alex' Mac app): the head of the area holds them at every width (29 Dec: 6px too many at 955).
+test("Artefakte beside the browser and the terminal: the switch never runs past the area", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(`const off = () => () => {}, no = async () => {}; window.jeffShell = { kind: "electron", notify: no, setTheme: no, setNav: no, onKey: off, onOpen: off, onNotifyOpen: off, browser: new Proxy({ list: async () => ({ active: null, tabs: [] }), onState: off, onNotice: off }, { get: (t, k) => t[k] ?? (/^on[A-Z]/.test(String(k)) ? off : no) }) }`);
+  await page.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
+  await page.goto(url + "#" + encodeURIComponent("bereich:nord|hermes~angebot"));
+  await page.getByRole("button", { name: "Nebenbereich" }).click();
+  assert.equal(await pane(page).getByRole("tab").count(), 4);
+  const bad: string[] = [];
+  for (const tab of [/Artefakte/, /Terminal/, /Unter-Sessions/, /Browser/]) {
+    await pane(page).getByRole("tab", { name: tab }).click();
+    bad.push(...(await pane(page).evaluate((p: HTMLElement, name) => {
+      const out: string[] = [], head = p.querySelector<HTMLElement>(".nb-head")!;
+      for (let w = 360; w <= 760; w += 10) {
+        p.style.cssText = `width:${w}px;min-width:0;max-width:none;flex:none`;
+        const end = Math.max(...[...head.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right));
+        if (end > p.getBoundingClientRect().right || p.scrollWidth > p.clientWidth) out.push(`${name} ${w}px`);
+      }
+      p.style.cssText = "";
+      return out;
+    }, String(tab))));
+  }
+  assert.deepEqual(bad, []);
+  await page.close();
+});
