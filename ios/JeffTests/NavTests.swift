@@ -122,7 +122,7 @@ final class NavTests: XCTestCase {
     let talk = NewTalk(target: NewTarget(area: "jeff", project: "watch"), start: { body in
       starts.append(body)
       return self.ses("new-1", area: "jeff", project: "watch")
-    }, send: { s, t, _, _ in sends.append((s.id, t)) })
+    }, send: { s, t, _, _ in sends.append((s.id, t)) }, add: { _, _, _ in false })
     XCTAssertNil(talk.sessionId, "no session before Jeff hears anything (a call ended at once leaves nothing)")
     XCTAssertTrue(starts.isEmpty)
 

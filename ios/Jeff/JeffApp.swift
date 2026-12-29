@@ -11,34 +11,37 @@ struct JeffApp: App {
   @Environment(\.scenePhase) private var phase
   var body: some Scene {
     WindowGroup {
-      RootView()
-        .environment(store)
-        .environment(chat)
-        .environment(live)
-        .tint(T.ink)
-        .onAppear {
-          Perf.mark("app appear"); HitchMeter.shared.start()
-          Device.installCookie(); store.start(); Task { await chat.reload(store) }
-          island.attach(live)
-          #if DEBUG
-          if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }
-          if UserDefaults.standard.bool(forKey: "JeffOpenCalendar") { NotificationCenter.default.post(name: .jeffCalendar, object: nil) }
-          #endif
-        }
-        // Back in front: catch up at once, the live stream may not notice it was cut for a while.
-        .onChange(of: phase) { _, p in
-          PushRouter.shared.foreground = p == .active
-          if p == .active { Task { await store.refresh(); Push.badge(store.count); Push.presence(need: store.count); await Push.tidy() } }
-          else if p == .background { Push.badge(store.count); Push.presence(need: nil) }
-        }
-        // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
-        // the lists, and the count follows.
-        // Not from the cached list a cold start shows first (Core/ListCache.swift): only the server's counts go out.
-        .onChange(of: store.count) { _, n in if store.sessionsLoaded { Push.badge(n); Push.presence(need: n) } }
-        // The watch's complication: its hat follows whether something waits (only changes go out).
-        .onChange(of: store.watchNeed, initial: false) { _, n in if store.sessionsLoaded { WatchBridge.shared.face(need: n) } }
-        .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count); Task { await Push.tidy() } } }
+      if Testing.on { Color.clear } else { whole }
     }
+  }
+  private var whole: some View {
+    RootView()
+      .environment(store)
+      .environment(chat)
+      .environment(live)
+      .tint(T.ink)
+      .onAppear {
+        Perf.mark("app appear"); HitchMeter.shared.start()
+        Device.installCookie(); store.start(); Task { await chat.reload(store) }
+        island.attach(live)
+        #if DEBUG
+        if let d = UserDefaults.standard.string(forKey: "JeffLiveDemo"), !d.isEmpty { live.demo(d) }
+        if UserDefaults.standard.bool(forKey: "JeffOpenCalendar") { NotificationCenter.default.post(name: .jeffCalendar, object: nil) }
+        #endif
+      }
+      // Back in front: catch up at once, the live stream may not notice it was cut for a while.
+      .onChange(of: phase) { _, p in
+        PushRouter.shared.foreground = p == .active
+        if p == .active { Task { await store.refresh(); Push.badge(store.count); Push.presence(need: store.count); await Push.tidy() } }
+        else if p == .background { Push.badge(store.count); Push.presence(need: nil) }
+      }
+      // The app badge is the Eingang's count (the Mac's rail and Dock show the same number); reconnects reload
+      // the lists, and the count follows.
+      // Not from the cached list a cold start shows first (Core/ListCache.swift): only the server's counts go out.
+      .onChange(of: store.count) { _, n in if store.sessionsLoaded { Push.badge(n); Push.presence(need: n) } }
+      // The watch's complication: its hat follows whether something waits (only changes go out).
+      .onChange(of: store.watchNeed, initial: false) { _, n in if store.sessionsLoaded { WatchBridge.shared.face(need: n) } }
+      .onChange(of: store.online) { _, on in if on { Push.badge(store.count); Push.presence(need: store.count); Task { await Push.tidy() } } }
   }
 }
 

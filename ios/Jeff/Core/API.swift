@@ -2,6 +2,16 @@
 import Foundation
 import QuartzCore
 
+/// The unit tests run inside this app: it stands still around them (no window of its own that reads, sends or takes a
+/// notice meant for the test's window) and never falls back to Alex's real server.
+enum Testing {
+  #if DEBUG
+  static let on = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+  #else
+  static let on = false
+  #endif
+}
+
 enum Server {
   /// Simulator: the MacBook's tunnel to mini1. iPhone: mini1's tailnet address (Tailscale Serve), changeable in Einstellungen.
   static var base: URL {
@@ -12,6 +22,7 @@ enum Server {
     #else
     let key = "JeffTailnetURL"
     #endif
+    if Testing.on { return URL(string: "http://127.0.0.1:9")! }
     let fallback = Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "http://127.0.0.1:4410"
     return URL(string: fallback)!
   }

@@ -10,7 +10,7 @@ import XCTest
   private var was = false
   private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
   override func setUp() async throws {
-    was = ChatKeep.on
+    was = ChatKeep.on; PushRouter.shared.pending = nil
     srv = try await FakeJeff()
     store = Store()
     store.config = make(AppConfig.self, ["user": ["name": "Alex Muster"], "agent": ["name": "Jeff"], "areas": [["id": "app", "label": "Muster App"], ["id": "berg", "label": "Bergprojekt", "focus": true]]])

@@ -482,4 +482,70 @@ import XCTest
       w.isHidden = true; d.close()
     }
   }
+
+  /// The tabs share the row: whole titles while there is room, the long ones shorter only when it is short.
+  func testTabsUseTheRoom() async throws {
+    XCTAssertEqual(PadTabRoom.cap([150, 330], room: 670, gap: 4), .infinity)
+    XCTAssertEqual(PadTabRoom.cap([150, 600], room: 670, gap: 4), 516, "das kurze bleibt ganz, das lange bekommt den Rest")
+    XCTAssertEqual(PadTabRoom.cap([400, 400, 400], room: 670, gap: 4), PadTabRoom.least, "zu eng: die Reihe scrollt")
+    final class At { var r: [String: CGRect] = [:] }
+    let name = "Eine Seite mit einem recht langen Titel"
+    web.page("/lang", "<h1>x</h1>", title: name)
+    for (width, whole) in [(CGFloat(685), true), (390, false)] {
+      let d = PadDocs(), f = At()
+      d.open(web.url("/a")); d.open(web.url("/lang"))
+      let w = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+      w.rootViewController = UIHostingController(rootView: PadPane(docs: d).environment(\.padProbe) { f.r[$0] = $1 })
+      w.frame = CGRect(x: 0, y: 0, width: width, height: 760); w.isHidden = false
+      try await until("Seite") { d.page?.name == name && f.r["doc.tab.\(name)"] != nil }
+      try await Task.sleep(for: .milliseconds(400))
+      let t = try XCTUnwrap(f.r["doc.tab.\(name)"]), need = (name as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .subheadline)]).width
+      if whole { XCTAssertGreaterThan(t.width, need + 40, "der ganze Titel") } else { XCTAssertLessThan(t.width, need + 60); XCTAssertEqual(t.maxX, width - 12, accuracy: 1, "bis an den Rand, nicht weiter") }
+      XCTAssertLessThanOrEqual(t.maxX, width, "vorne, also ganz zu sehen"); XCTAssertGreaterThanOrEqual(t.minX, 0)
+      print("PADMASS Browser Tab \(Int(width)): \(t.minX)–\(t.maxX)")
+      w.isHidden = true; d.close()
+    }
+  }
+
+  /// The notice of a failed page stands in the middle of the pane, at every width.
+  func testFailureIsCentred() async throws {
+    final class At { var r: [String: CGRect] = [:] }
+    let dead = web.url("/x"); web.stop(); try await Task.sleep(for: .milliseconds(200))
+    for width in [PadSplit.least, 390, 685, 834] {
+      let d = PadDocs(), f = At()
+      d.open(dead)
+      let w = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+      w.rootViewController = UIHostingController(rootView: PadPane(docs: d).environment(\.padProbe) { f.r[$0] = $1 })
+      w.frame = CGRect(x: 0, y: 0, width: width, height: 760); w.isHidden = false
+      try await until("Hinweis") { d.page?.failure != nil && f.r["doc.fail"] != nil }
+      try await Task.sleep(for: .milliseconds(400))
+      let r = try XCTUnwrap(f.r["doc.fail"])
+      XCTAssertEqual(r.midX, width / 2, accuracy: 1, "\(Int(width))")
+      XCTAssertGreaterThanOrEqual(r.minX, 24); XCTAssertLessThanOrEqual(r.maxX, width - 24)
+      print("PADMASS Browser Fehler \(Int(width)): \(r.minX)–\(r.maxX), oben \(r.minY), unten \(r.maxY)")
+      w.isHidden = true; d.close()
+    }
+  }
+
+  /// A page exactly as tall as the window: its fixed bar stays above the home indicator, its colour runs to the edge. A
+  /// longer page keeps its own ground.
+  func testColourRunsToTheEdge() async throws {
+    web.page("/voll", "<style>html,body{margin:0;height:100%}footer{position:fixed;bottom:0;left:0;right:0;height:60px;background:#204080}</style><footer></footer>", title: "Voll")
+    web.page("/dunkel", "<style>html,body{margin:0;height:100%;background:#fff}@media(prefers-color-scheme:dark){html,body{background:#101418}}</style>", title: "Dunkel")
+    let a = try await app(quer) { p, _ in p.show(.session("s1")) }, w = a.window, d = a.pad.docs[.sessions]!
+    a.vc.additionalSafeAreaInsets.bottom = max(0, 20 - w.safeAreaInsets.bottom)
+    d.open(web.url("/voll")); let t = try XCTUnwrap(d.page)
+    func rgb() -> [Int] { var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0; t.web?.underPageBackgroundColor.getRed(&r, green: &g, blue: &b, alpha: nil); return [r, g, b].map { Int(($0 * 255).rounded()) } }
+    try await until("die Farbe der Fußleiste bis zur Kante") { zip(rgb(), [32, 64, 128]).allSatisfy { abs($0 - $1) < 6 } }
+    let v = try XCTUnwrap(t.web), low = v.safeAreaInsets.bottom, r = v.convert(v.bounds, to: w)
+    XCTAssertGreaterThanOrEqual(low, 20); XCTAssertEqual(r.maxY, w.bounds.height, accuracy: 1, "die Ansicht reicht bis zur Kante")
+    let foot = try await js(t, "document.querySelector('footer').getBoundingClientRect().bottom") as? Double
+    XCTAssertEqual(try XCTUnwrap(foot), v.bounds.height - low, accuracy: 1, "die Leiste bleibt frei zu tippen")
+    t.load(web.url("/a"))
+    try await until("eine lange Seite behält ihren Grund") { t.name == "Seite A" && rgb() == [255, 255, 255] }
+    t.load(web.url("/dunkel"))
+    try await until("ganz") { t.name == "Dunkel" && !t.loading }
+    w.overrideUserInterfaceStyle = .dark
+    try await until("dunkel geht die Farbe mit") { zip(rgb(), [16, 20, 24]).allSatisfy { abs($0 - $1) < 6 } }
+  }
 }

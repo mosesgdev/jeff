@@ -155,6 +155,32 @@ import XCTest
     }
     XCTAssertFalse(fake.requests.contains { $0.hasPrefix("POST") && $0.hasSuffix("/messages") }, "nichts gesendet")
   }
+
+  /// The same in the app: a chat that waits for its message to be stored reads again and again, but only while it is open.
+  func testALeftChatReadsNoMore() async throws {
+    ChatKeep.on = true
+    let fake = try await FakeJeff()
+    defer { fake.stop() }
+    fake.store([user("Hallo"), jeff("Gut.")])
+    let store = Store(), pad = PadNav(), nav = AppNav()
+    store.config = make(AppConfig.self, ["user": ["name": "Du"], "agent": ["name": "Jeff"], "areas": [["id": "jeff", "label": "Jeff App"]]])
+    store.sessions = [ses("offen"), ses("andere")]
+    try await store.send(store.sessions[0], "Setz um")
+    let w = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+    let vc = UIHostingController(rootView: PadRoot().environment(pad).environment(nav).environment(store).environment(Chat(remember: false)).environment(GPTLive()))
+    vc.traitOverrides.horizontalSizeClass = .regular
+    w.rootViewController = vc; w.frame = CGRect(x: 0, y: 0, width: 1210, height: 834); w.isHidden = false
+    defer { w.isHidden = true }
+    pad.show(.session("offen"))
+    try await until("offen: sie liest weiter") { fake.reads("offen") >= 3 }
+    pad.show(.session("andere"))
+    try await until("die andere steht da") { PushRouter.shared.openSession == "andere" && fake.reads("andere") > 0 }
+    let n = fake.reads("offen")
+    // Also when the list comes new, which makes an open page read again.
+    store.upsert(ses("offen", ["updatedAt": 9, "stateAt": 9]))
+    try await Task.sleep(for: .seconds(2 * SentNow.pause(0) + 0.5))
+    XCTAssertEqual(fake.reads("offen"), n, "verlassen: kein Lesen mehr")
+  }
   private func scroller(_ v: UIView) -> UIScrollView? {
     if let s = v as? UIScrollView, !(s is UICollectionView), !(s is UITextView), s.contentSize.height > s.bounds.height + 400, s.bounds.width > 300 { return s }
     return v.subviews.lazy.compactMap { self.scroller($0) }.first

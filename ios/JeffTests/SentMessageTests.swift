@@ -223,20 +223,33 @@ import XCTest
     srv.store(old + [user("Setz um"), jeff("Fertig.")])
     await t.value
     XCTAssertEqual(texts(h), ["Hallo", "Gut.", "Setz um", "Fertig."])
-    let n = srv.reads
+    let n = srv.reads()
     try await Task.sleep(for: .seconds(2.5))
-    XCTAssertEqual(srv.reads, n, "stored: no more reads")
+    XCTAssertEqual(srv.reads(), n, "stored: no more reads")
   }
 
+  /// It waits for the state, never for a time alone: first it really reads, then the page is left and the task has to end,
+  /// then two of its pauses pass without a read. A session of its own, so no other page's reads count.
   func testLeavingThePageStopsTheReads() async throws {
-    let h = try await page()
-    try await store.send(ses(), "Setz um")
-    let t = Task { await h.follow("s1", store) }
-    try await Task.sleep(for: .milliseconds(100))
-    t.cancel(); await t.value
-    let n = srv.reads
-    try await Task.sleep(for: .seconds(2.5))
-    XCTAssertEqual(srv.reads, n)
+    let id = "verlassen"
+    store.upsert(ses("replied", id)); srv.store(old)
+    let h = History(); h.open(id)
+    try await h.read(store)
+    try await store.send(ses("replied", id), "Setz um")
+    let n0 = srv.reads(id)
+    var over = false
+    let t = Task { await h.follow(id, store); over = true }
+    try await until("die offene Seite liest weiter", 8) { self.srv.reads(id) >= n0 + 2 }
+    XCTAssertFalse(over, "noch nicht gespeichert: sie liest weiter")
+    t.cancel()
+    try await until("verlassen: das Lesen endet", 2) { over }
+    let n = srv.reads(id)
+    try await Task.sleep(for: .seconds(2 * SentNow.pause(0) + 0.5))
+    XCTAssertEqual(srv.reads(id), n, "nach dem Verlassen liest niemand mehr")
+  }
+  private func until(_ what: String, _ s: Double, line: UInt = #line, _ ok: () -> Bool) async throws {
+    for _ in 0..<Int(s * 50) { if ok() { return }; try await Task.sleep(for: .milliseconds(20)) }
+    XCTFail(what, line: line)
   }
 
   // MARK: a new session, Jeff's chat, T3, side questions

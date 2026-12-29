@@ -51,8 +51,8 @@ final class FakeJeff: @unchecked Sendable {
   func refuse(_ on: Bool) { q.sync { fails = on } }
   /// Requests as "POST /api/…".
   var requests: [String] { q.sync { log } }
-  /// How often the test session's history was read (the app around the tests asks this server too).
-  var reads: Int { requests.count { $0 == "GET /api/sessions/s1/messages" } }
+  /// How often a session's history was read.
+  func reads(_ id: String = "s1") -> Int { requests.count { $0 == "GET /api/sessions/\(id)/messages" } }
   /// History reads that come in now get today's history, but only when `release` is called (a slow line).
   func hold() { q.sync { held = [] } }
   func release() { q.sync { let h = held ?? []; held = nil; h.forEach { $0() } } }

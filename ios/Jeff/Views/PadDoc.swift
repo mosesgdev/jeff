@@ -127,8 +127,8 @@ private struct PadTabRow: View {
   var body: some View {
     ScrollViewReader { scroller in
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: T.gapDense) {
-          ForEach(docs.items) { i in tab(i, on: i.id == docs.front).id(i.id) }
+        PadTabRoom(room: width - 2 * T.padCtlSm, gap: T.gapDense) {
+          ForEach(docs.items) { i in tab(i, on: i.id == docs.front).id(i.id).padProbe("doc.tab.\(i.name)") }
         }
         .padding(.horizontal, T.padCtlSm)
       }
@@ -147,7 +147,6 @@ private struct PadTabRow: View {
     HStack(spacing: 0) {
       Button { docs.choose(i.id) } label: {
         Text(i.name).font(T.ui.weight(on ? .semibold : .regular)).foregroundStyle(on ? T.ink : T.ink2).lineLimit(1).truncationMode(.tail)
-          .frame(maxWidth: 180).fixedSize(horizontal: true, vertical: false)
           .padding(.leading, T.padCtl).padding(.trailing, on ? 0 : T.padCtl)
           .frame(height: T.round).contentShape(Rectangle())
       }
@@ -164,6 +163,47 @@ private struct PadTabRow: View {
     .background { if on { Capsule().fill(T.chip).padding(.vertical, T.s15) } }
     .contentShape(.hoverEffect, Capsule().inset(by: T.s15)).hoverEffect(.highlight)
     .contextMenu { Button("Schließen", systemImage: "xmark") { docs.close(i.id) } }
+  }
+}
+
+/// The tabs share the row: every title whole while there is room. Short of it only the long ones give way, down to
+/// `least`; then the row scrolls.
+struct PadTabRoom: Layout {
+  let room: CGFloat, gap: CGFloat
+  static let least: CGFloat = 232
+  static func cap(_ widths: [CGFloat], room: CGFloat, gap: CGFloat) -> CGFloat {
+    var left = room - gap * CGFloat(max(0, widths.count - 1))
+    for (i, w) in widths.sorted().enumerated() {
+      let share = left / CGFloat(widths.count - i)
+      if w > share { return max(least, share.rounded(.down)) }
+      left -= w
+    }
+    return .infinity
+  }
+  private func sizes(_ subviews: Subviews) -> [CGSize] {
+    let own = subviews.map { $0.sizeThatFits(.unspecified) }, cap = Self.cap(own.map(\.width), room: room, gap: gap)
+    return own.map { CGSize(width: min($0.width, cap), height: $0.height) }
+  }
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let s = sizes(subviews)
+    return CGSize(width: s.map(\.width).reduce(0, +) + gap * CGFloat(max(0, s.count - 1)), height: s.map(\.height).max() ?? 0)
+  }
+  func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var x = b.minX
+    for (v, s) in zip(subviews, sizes(subviews)) {
+      v.place(at: CGPoint(x: x, y: b.midY), anchor: .leading, proposal: ProposedViewSize(s))
+      x += s.width + gap
+    }
+  }
+}
+
+/// Never wider than `max`, and no wider than its content, so what is centred looks centred.
+private struct Hug: Layout {
+  let max: CGFloat
+  private func fit(_ p: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: Swift.min(max, p.width ?? max), height: nil) }
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(fit(proposal)) ?? .zero }
+  func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: b.height))
   }
 }
 
@@ -274,15 +314,16 @@ private struct WebPage: View {
     if let u = tab.url { Button("In Safari öffnen") { docs.safari(u) }.buttonStyle(PillButtonStyle(primary: false)) }
   }
   private func fail(_ f: WebFail) -> some View {
-    VStack(alignment: .leading, spacing: T.gap) {
-      Image(systemName: f.icon).font(.title2).foregroundStyle(T.ink2).accessibilityHidden(true)
-      Text(f.title(tab.host)).font(T.section).foregroundStyle(T.ink).accessibilityAddTraits(.isHeader)
-      Text(f.text).font(T.ui).foregroundStyle(T.ink2)
-      FlowRow(spacing: T.gap) { again; outside }.padding(.top, T.s2)
+    Hug(max: 420 - 2 * T.s6) {
+      VStack(alignment: .leading, spacing: T.gap) {
+        Image(systemName: f.icon).font(.title2).foregroundStyle(T.ink2).accessibilityHidden(true)
+        Text(f.title(tab.host)).font(T.section).foregroundStyle(T.ink).accessibilityAddTraits(.isHeader)
+        Text(f.text).font(T.ui).foregroundStyle(T.ink2)
+        FlowRow(spacing: T.gap) { again; outside }.padding(.top, T.s2)
+      }
+      .padProbe("doc.fail")
     }
-    .fixedSize(horizontal: false, vertical: true)
-    .padding(T.s6).frame(maxWidth: 420, alignment: .leading)
-    .padProbe("doc.fail")
+    .padding(T.s6)
   }
 
   private func note<B: View>(_ text: String, icon: String, @ViewBuilder _ buttons: () -> B) -> some View {
@@ -365,9 +406,14 @@ private struct WebStage: UIViewRepresentable {
 
   final class Holder: UIView {
     private let tab: WebTab
-    init(_ t: WebTab) { tab = t; super.init(frame: .zero) }
+    private var last = CGSize.zero
+    init(_ t: WebTab) {
+      tab = t; super.init(frame: .zero)
+      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: Holder, _) in v.tab.tone() }
+    }
     required init?(coder: NSCoder) { fatalError() }
     override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { tab.holder = self; tab.wake(); put() } }
+    override func layoutSubviews() { super.layoutSubviews(); if bounds.size != last { last = bounds.size; tab.tone() } }
     func put() {
       guard tab.holder === self, let w = tab.web, w.superview !== self else { return }
       w.frame = bounds

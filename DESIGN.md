@@ -1486,13 +1486,16 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   - **Head:** back, forward, reload at the left, then the page's title over its domain, "…" (Link kopieren, Teilen, In Safari
     öffnen) and ×. A tap on the title makes it the address field. Under 520 pt forward and reload go into "…". A share token
     (`?sk=`) is never shown, read out or logged; copying and sharing keep it. A picture or PDF has Teilen and × there.
-  - **Tabs** only from two on (44 pt, the front one on `T.chip` with its ×). The same link again selects its tab; a page's new
+  - **Tabs** only from two on (44 pt, the front one on `T.chip` with its ×). Titles stand whole while the row has room; short of it the
+    long ones give way, down to 232 pt a tab, then the row scrolls. The same link again selects its tab; a page's new
     window is a tab; one picture or PDF at a time is one too. × in the head and Esc close the whole pane, Esc first what
     is open in it (a question, the address field).
-  - **States:** a 2 pt ink line while loading, over the ground, never over white; a page that fails is one calm notice with
+  - **States:** a 2 pt ink line while loading, over the ground, never over white; a page that fails is one calm notice in the pane's middle with
     "Erneut versuchen" and "In Safari öffnen"; an error page with words of its own stays, with that notice at its foot. What a page
     asks (alert, confirm, prompt) is a card over the page, not over the app: the chat stays usable. A download is a card at
     the foot: Öffnen, Teilen, Schließen.
+  - **Down to the edge:** a page runs under the home indicator. A page exactly as tall as the window (an artifact) ends above
+    it, so its own fixed bar stays free to tap; the strip below takes the colour of the page's last rows, never white under it.
   - **Picture and PDF:** two fingers or a double tap zoom; a picture has a 10 % black/white hairline. Every other file opens as
     on the iPhone.
   - What is shown lies in one room under the head (`stage`), so Pencil marks can lie over a page, a picture or a PDF alike.

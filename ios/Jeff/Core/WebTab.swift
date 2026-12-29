@@ -139,6 +139,7 @@ enum WebFail: Equatable {
   @ObservationIgnored private var kept: Any?
   @ObservationIgnored private var watches: [NSKeyValueObservation] = []
   @ObservationIgnored private var touched = Date.distantPast
+  @ObservationIgnored private var toning: Task<Void, Never>?
   @ObservationIgnored private var landed = Date.distantFuture
   @ObservationIgnored private var crashed = false
   @ObservationIgnored fileprivate var seen = Date.distantPast
@@ -238,10 +239,37 @@ enum WebFail: Equatable {
   }
   private func unhook() {
     watches = []
+    toning?.cancel()
     web?.stopLoading()
     web?.navigationDelegate = nil; web?.uiDelegate = nil
     web?.removeFromSuperview()
     web = nil
+  }
+
+  // MARK: Down to the edge
+
+  /// WebKit ends the page above the home indicator, so its own fixed bars stay free to tap. A page exactly as tall as the
+  /// window (an artifact) left a white strip there: the strip takes the colour of the page's last rows. A longer page
+  /// runs under it by itself. Looked at again a few times, such pages build themselves after loading
+  /// (also after a tap, another size, light and dark).
+  func tone() {
+    toning?.cancel()
+    toning = Task { [weak self] in
+      var gone = 0.0
+      for t in [0.3, 1, 3, 8] {
+        try? await Task.sleep(for: .seconds(t - gone)); gone = t
+        guard !Task.isCancelled, let self, let w = self.web, w.window != nil else { return }
+        await Self.tone(w)
+      }
+    }
+  }
+  private static func tone(_ w: WKWebView) async {
+    let low = w.safeAreaInsets.bottom, end = w.bounds.height - low
+    guard low > 0, w.bounds.width > 0, w.scrollView.contentSize.height <= end + 1 else { w.underPageBackgroundColor = nil; return }
+    let c = WKSnapshotConfiguration()
+    c.rect = CGRect(x: 0, y: end - 5, width: w.bounds.width, height: 4)
+    guard let i = try? await w.takeSnapshot(configuration: c), let k = i.mostlyOf else { return }
+    w.underPageBackgroundColor = k
   }
 
   // MARK: Going somewhere
@@ -277,7 +305,7 @@ enum WebFail: Equatable {
   func dropFile() { file?.drop(); file = nil }
   private func take(_ d: WKDownload) { file?.drop(); file = WebFile(d) }
 
-  @objc private func tapped() { touched = Date() }
+  @objc private func tapped() { touched = Date(); tone() }
   /// A finger was on the page just now; a script that clicks for itself has none.
   private var byHand: Bool { Date().timeIntervalSince(touched) < 2 }
 
@@ -363,6 +391,7 @@ extension WebTab: WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegat
   func webView(_: WKWebView, didCommit _: WKNavigation!) { painted = true; coming = false; pull() }
   func webView(_ w: WKWebView, didFinish _: WKNavigation!) {
     landed = Date()
+    tone()
     guard let c = code else { return }
     // An error without a page of its own would be a white area.
     Task {
@@ -429,5 +458,18 @@ extension WebTab: WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegat
         UIAction(title: "Link kopieren", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = u.absoluteString },
       ])
     })
+  }
+}
+
+extension UIImage {
+  /// The colour most of its pixels have.
+  var mostlyOf: UIColor? {
+    guard let g = cgImage else { return nil }
+    let w = g.width, h = g.height
+    var px = [UInt32](repeating: 0, count: w * h)
+    guard w * h > 0, let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    c.draw(g, in: CGRect(x: 0, y: 0, width: w, height: h))
+    guard let k = Dictionary(grouping: px, by: { $0 }).max(by: { $0.value.count < $1.value.count })?.key, k >> 24 == 255 else { return nil }
+    return UIColor(red: CGFloat(k & 255) / 255, green: CGFloat(k >> 8 & 255) / 255, blue: CGFloat(k >> 16 & 255) / 255, alpha: 1)
   }
 }
