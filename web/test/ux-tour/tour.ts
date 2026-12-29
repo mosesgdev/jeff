@@ -295,7 +295,7 @@ async function run() {
           await go(`bereich:${areasRanked[0]}`);
           await page.locator(".tb-sel").click();
           await page.waitForTimeout(300);
-          const items = await page.locator(".tb-menu .tb-mi").count();
+          const items = await page.locator(".tb-menu .tb-mi:not(.tb-co)").count();
           if (items !== cfg.areas.length) fails.push({ combo, step: "dropdown", check: "Bereichswechsel per Dropdown", detail: `${items} von ${cfg.areas.length} Bereichen` });
           await shot("dropdown", "Navbar: Bereich-Dropdown offen");
           await page.keyboard.press("Escape");

@@ -4375,6 +4375,15 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .nb-n.busy {
   color: var(--ink);
 }
+/* with "Artefakte" there is one tab more than a middle width holds: only the chosen one keeps its word */
+@container nbpane (max-width: 640px) {
+  .rd .nb-switch.many > .nb-sw:not(.on) > .nb-sw-l {
+    display: none;
+  }
+  .rd .nb-switch.many > .nb-sw:not(.on) {
+    padding: 0 var(--s2);
+  }
+}
 /* narrow area: the words go, the icons stay (their names in the tooltips) */
 @container nbpane (max-width: 400px) {
   .rd .nb-sw-l {

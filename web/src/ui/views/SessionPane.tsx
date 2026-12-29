@@ -208,7 +208,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
       <div ref={box} hidden={!show} className={cx("rd-pane", show === "terminal" ? "is-term" : show === "doc" ? "is-doc" : show === "session" ? "is-btw" : show === "unter" || show === "artefakte" ? "is-unter" : "is-web", pane.full && "is-full")} role="complementary" aria-label="Nebenbereich">
         <div className="rd-pane-h nb-head">
           {pane.full && <IconButton icon="rail" className="rd-pane-back rd-list-btn" label="Session einblenden (⌘⇧↩)" onClick={onFull} />}
-          <div className="nb-switch" role="tablist" aria-label="Nebenbereich">
+          <div className={cx("nb-switch", !!artifacts?.count && "many")} role="tablist" aria-label="Nebenbereich">
             {sections.map((k) => (
               <button key={k} type="button" role="tab" aria-selected={show === k} className={cx("nb-sw", show === k && "on")} onClick={() => onOpen(k)} data-tip={`${SECTION_NAMES[k]} · ${SECTION_KEYS[k]}`}>
                 <Icon name={SECTION_ICON[k]} size={14} />
