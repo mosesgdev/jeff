@@ -175,10 +175,10 @@ test("Alex decides while Jeff still sorts: his choice wins (Bereich, Ohne Bereic
   assert.equal(rec(c.id).area, null);
 });
 
-test("never sorted: a slash command, a Bereich chosen, a sub-session, a call, T3, an older client; words missing: a question", async () => {
+test("never sorted: a slash command, a Bereich chosen, a sub-session, T3, an older client; words missing: a question", async () => {
   answer(["klar kunde"]);
   S._testSeed(fake("t3-mac") as any, { id: "t3-mac~x", harness: "t3-mac", native: "x", area: null, title: "x", state: "done", createdAt: 1, updatedAt: 1 } as any);
-  for (const [p, o] of [["/usage", {}], ["Texte", { area: "privat" }], ["Texte", { parent: "hermes~alt" }], ["Texte", { voiceFrom: "hermes~alt" }], ["Texte", { autoProject: false }]] as const) {
+  for (const [p, o] of [["/usage", {}], ["Texte", { area: "privat" }], ["Texte", { parent: "hermes~alt" }], ["Texte", { autoProject: false }]] as const) {
     const s = await go(p, o);
     assert.ok(!rec(s.id).areaPending, p);
   }

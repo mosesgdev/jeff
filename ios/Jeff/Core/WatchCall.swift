@@ -44,6 +44,9 @@ final class WatchCallRelay: @unchecked Sendable {
     return URLSession(configuration: c)
   }()
 
+  /// The socket of a call the watch has just hung up, until it closes.
+  private var ending: URLSessionWebSocketTask?
+
   /// The only frames the watch may send.
   static let fromWatchKinds: Set<CallKind> = [.start, .audio, .mute, .hangup, .ping, .cut]
 
@@ -64,7 +67,10 @@ final class WatchCallRelay: @unchecked Sendable {
       }
       #endif
       task.send(.data(d)) { @Sendable _ in }
-      if f.kind == .hangup { close(nil) }
+      if f.kind == .hangup {
+        ending = task
+        close(nil)
+      }
     }
   }
 
@@ -114,7 +120,18 @@ final class WatchCallRelay: @unchecked Sendable {
     t.receive { @Sendable [weak self] r in
       guard let self else { return }
       self.q.async {
-        guard self.task === t else { return }
+        guard self.task === t else {
+          // Hung up right after an order: the server still passes it on as its last word (never half a sentence).
+          if self.ending === t, case .success(let m) = r {
+            if case .data(let d) = m, let f = CallFrame(d), f.kind == .delegate,
+               let text = (try? JSONSerialization.jsonObject(with: f.payload) as? [String: Any])?["text"] as? String {
+              let actions = self.actions
+              Task.detached { _ = await actions.delegate(text, limit: 0) }
+            }
+            self.receive(t)
+          }
+          return
+        }
         switch r {
         case .failure(let e):
           watchLog.notice("call socket: \(e.localizedDescription, privacy: .public)")

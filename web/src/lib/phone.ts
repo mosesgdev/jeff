@@ -1,6 +1,7 @@
 // The phone with Jeff (Alex, 28 Dec): one call for the whole app, on every page, whatever Alex opens meanwhile.
 // gptlive.ts holds the line; here is who is called and where the talk goes:
-// - callJeff(): its own conversation without Bereich or project ("Gespräch mit Jeff"), a new one per call. The session
+// - callJeff(): its own conversation ("Gespräch mit Jeff"), a new one per call; it starts without Bereich and
+//   project, the server sorts it once Alex has said enough (server/sessions/index.ts callSaid). The session
 //   is made with the first hand-off to Jeff, and the view never jumps there (the call bar opens it).
 // - callFrom(session): started beside an open session: its own session too, linked to that one (voiceFrom) and in its
 //   Bereich and project; its first message carries the origin's context (voiceOrigin.ts).
@@ -8,10 +9,11 @@
 //   its Unter-Sessions run on, and what happened meanwhile is told (callStand.ts).
 // Every hand-off says where Alex is right now (place.ts), hidden in the transcript.
 import { stillAttachment } from "./attach.ts";
+import { MORE_HINT } from "./callTurn.ts";
 import { post, shell } from "./api.ts";
 import { fileRef } from "./fileref.ts";
 import { inCall, liveNow, onLiveChange, setLiveSession, startLive, stopLive, toggleMute, toggleShare, type LiveOrigin } from "./gptlive.ts";
-import { askAndWait, readChat } from "./hermes.ts";
+import { askAndWait, chatRunning, readChat } from "./hermes.ts";
 import { holdReload, liveOnline } from "./live.ts";
 import { placeHint, type Place } from "./place.ts";
 import { markRead, sessionNow, sessionsNow, startSession, waitAnswer, type Session } from "./sessions.ts";
@@ -49,19 +51,33 @@ function call(origin: string | null): Promise<boolean> {
   const on = old && !old.archived && !old.closedAt ? old : null;
   let made: Promise<Session> | null = on && Promise.resolve(on);
   let over = false;
-  const later = async (t: string, still: Blob | null) => {
-    const s = await made!;
-    const a = await stillAttachment(still, "inline");
-    await readChat(s.native, s.profile);
-    return askAndWait(s.native, t, a ? [a] : [], placeHint(place) ?? undefined);
+  // One after the other, in the order he spoke (a picture may take a moment to upload).
+  let inOrder: Promise<unknown> = Promise.resolve();
+  const later = async (t: string, still: Blob | null, more: boolean) => {
+    const sent = inOrder.then(() => hand(t, still, more));
+    inOrder = sent.catch(() => {});
+    return (await sent).answer;
   };
-  const ask = async (t: string, from: LiveOrigin | null, still: Blob | null) => {
+  const hand = async (t: string, still: Blob | null, more: boolean) => {
+    const s = await made!;
+    await readChat(s.native, s.profile);
+    const hint = placeHint(place) ?? "";
+    // Jeff works: Alex's words go into that turn (session.steer). With an inline picture they would wait behind it
+    // (Hermes' rule for a busy session), so a picture goes by its path, and an addition to the last sentence without.
+    if (chatRunning(s.native)) {
+      const a = more ? null : await stillAttachment(still, "upload");
+      return { answer: askAndWait(s.native, a ? `${t}\n\n${fileRef(a)}` : t, [], [MORE_HINT, hint].filter(Boolean).join("\n\n")) };
+    }
+    const a = await stillAttachment(still, "inline");
+    return { answer: askAndWait(s.native, t, a ? [a] : [], hint || undefined) };
+  };
+  const ask = async (t: string, from: LiveOrigin | null, still: Blob | null, more = false) => {
     const t0 = Date.now();
     let id: string;
     let answer: string;
     if (made) {
       id = (await made).id;
-      answer = await later(t, still);
+      answer = await later(t, still, more);
     } else {
       made = (async () => {
         const a = await stillAttachment(still, "upload");
@@ -70,6 +86,7 @@ function call(origin: string | null): Promise<boolean> {
         return startSession({
           title: from ? `Gespräch zu „${short(from.title)}“` : "Gespräch mit Jeff",
           titleSource: "derived",
+          call: true,
           area: o?.area ?? null,
           project: o?.project ?? null,
           prompt: withOrigin(a ? `${t}\n\n${fileRef(a)}` : t, context),
@@ -85,12 +102,13 @@ function call(origin: string | null): Promise<boolean> {
     if (!over) heard(id, t0);
     return answer;
   };
-  // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
+  // The call is over: the server sorts it if it is not yet (a broken line may go on first), and its origin gets a quiet
+  // note with the call's session (server/voice /api/voice/ended).
   const onEnd = (broke: boolean) => {
     over = true;
     const id = liveNow()?.session;
     broken = broke && id ? { origin, id, at: Date.now() } : liveNow()?.phase === "connecting" ? was : null; // not even connected: try again
-    if (origin) made?.then((s) => post("/api/voice/ended", { session: s.id })).catch(() => {});
+    made?.then((s) => post("/api/voice/ended", { session: s.id, broke })).catch(() => {});
   };
   // A later answer of Jeff's the voice says counts as heard, like the one to a hand-off.
   const told = (at: number) => {

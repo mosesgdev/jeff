@@ -26,8 +26,11 @@ private final class FakeServer: WatchServer, @unchecked Sendable {
     if path == "/api/sessions/start" {
       return try JSONSerialization.data(withJSONObject: ["id": "hermes~new", "harness": "hermes", "title": "Gespräch mit Jeff", "state": "running", "updatedAt": 5.0])
     }
+    if path == "/api/voice/add" { return Data(#"{"status":"\#(add)"}"#.utf8) }
     return Data("{}".utf8)
   }
+  /// Whether the running turn takes what Alex adds.
+  var add = "steered"
   func lastAnswer(_: String) async throws -> String? { "Drei laufen." }
   func notice(session: String, action: String, text: String, via _: String?) async throws {
     posts.append(("notice:\(session):\(action)", ["text": text]))
@@ -207,6 +210,18 @@ final class WatchSendOnceTests: XCTestCase {
     XCTAssertEqual(server.posts.map(\.path), ["/api/sessions/\(API.esc("hermes~c"))/send"])
     XCTAssertEqual(server.posts.first?.body["voice"] as? Bool, true)
     XCTAssertEqual(said, "Jeff fragt: Welche Woche? (Optionen: Diese, Nächste)")
+  }
+
+  func testAnAdditionReachesTheRunningTurnElseGoesAsTheNextMessage() async {
+    for (status, paths) in [("steered", ["/api/voice/add"]), ("idle", ["/api/voice/add", "/api/sessions/\(API.esc("hermes~c"))/send"]), ("unclear", ["/api/voice/add"])] {
+      let server = FakeServer([session(["id": "hermes~c", "state": "running", "stateAt": 100.0])])
+      server.chat = "hermes~c"
+      server.add = status
+      server.then = [session(["id": "hermes~c", "state": "running", "stateAt": 100.0])]
+      let said = await WatchActions(server: server, now: { 1234 }).delegate("aber nur auf Deutsch", poll: .milliseconds(5), limit: 0.05)
+      XCTAssertEqual(server.posts.map(\.path), paths, status)
+      XCTAssertEqual(said.contains("unklar"), status == "unclear")
+    }
   }
 
   func testDelegationAlwaysGivesTheVoiceWords() async {

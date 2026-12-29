@@ -360,6 +360,16 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   transcript, because commentary makes the voice speak; then the news goes as thinking. Later answers of Jeff are told
   from the ones to a hand-off by their text. A refused append (`stand_…`) never ends the call. The watch: the iPhone names
   the call's session (`Kind.session`), the server looks at its own list.
+  **When his words go to Jeff (29 Dec, `web/src/lib/callTurn.ts`, Swift twin `ios/Jeff/Core/CallTurn.swift`, the server uses
+  it for the watch):** `session.delegation.created` carries no words and no end of a sentence; sending what was heard so far
+  cut a sentence at a pause to think. Now a hand-off waits until Alex is quiet: 0.5 s after a full stop, 1.2 s without one,
+  2.5 s after a word or comma that cannot end a sentence, at least 0.4 s after the delegation (late transcripts); quiet time
+  before the delegation counts. Delegations meanwhile are the same hand-off. What he says right after one is an addition,
+  also without a delegation. While Jeff works every hand-off goes into the running turn (`session.steer`; iPhone and watch
+  over `POST /api/voice/add`, `server/voice/add.ts`), a still by its path, because a message with an inline picture, like
+  every plain send, waits behind the turn (Hermes' `busy_input_mode: queue`). Nothing took it: it goes as the next message.
+  Nobody knows: it is not sent again, the voice says so. One answer is said once. Hanging up sends a finished order, never
+  half a sentence.
   On the web the call belongs to the app, not to a view (28 Dec): `web/src/lib/gptlive.ts` holds the one line (a second
   start does nothing while it runs; mute and hanging up work at once, also in a hidden window),
   `web/src/lib/phone.ts` says who is called (`callJeff` = its own session without Bereich, `callFrom(session)` = linked)

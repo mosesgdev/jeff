@@ -106,7 +106,8 @@ test("its own conversation: no Bereich, no project, one per call; the place goes
   assert.equal((await posts(p, "/api/sessions/start")).length, 0, "no session before the first hand-off");
   assert.equal(await p.getByRole("button", { name: "Gespräch öffnen" }).count(), 0);
   await say(p, "Worum geht es hier?");
-  // At once a second one: it waits for the same session.
+  await p.waitForFunction(() => (window as any).posts.some((q: any) => q.path === "/api/sessions/start"));
+  // Right after it a second one: the same session.
   await say(p, "Und was fehlt noch?");
   await p.waitForFunction(() => (window as any).live.sent.filter((e: any) => e.type === "session.commentary.append").length === 2);
   const [s, ...more] = await posts(p, "/api/sessions/start");
@@ -267,6 +268,80 @@ test("on a phone: fullscreen, made small it goes on in the bar through the app",
 
 const kid = (id: string, title: string, state = "running") => ({ id: `t3~${id}`, harness: "t3", native: id, title, state });
 const kids = (p: Page, list: object[]) => p.evaluate((l) => (window as any).kids(l), list);
+const steered = (p: Page) => p.evaluate(() => (window as any).rpcs.filter((r: any) => r.method === "session.steer").map((r: any) => r.params.text)) as Promise<string[]>;
+const started = (p: Page) => p.waitForFunction(() => (window as any).posts.some((q: any) => q.path === "/api/sessions/start"));
+const hear = (p: Page, text: string) => live(p, `L.emit({ type: "session.input_transcript.delta", delta: ${JSON.stringify(text)} })`);
+
+test("a sentence with a pause to think is one order; what he adds while Jeff works reaches the running task, also while sharing, and is answered once", async () => {
+  const p = await open("heute");
+  await p.evaluate(() => void ((window as any).slow = true));
+  await start(p);
+  await p.locator(BAR).getByRole("button", { name: /teilen/i }).first().click();
+  await p.waitForFunction(() => (window as any).live.line.includes("track"));
+  // 29 Dec: the first half went to Jeff here, the second waited 99 s behind it.
+  await say(p, "Prüf mal, was bei dir, ");
+  await p.waitForTimeout(1200);
+  assert.equal((await posts(p, "/api/sessions/start")).length, 0, "he is still thinking");
+  await say(p, "was da falsch läuft");
+  await started(p);
+  const first = (await posts(p, "/api/sessions/start"))[0].prompt as string;
+  assert.match(first, /^Prüf mal, was bei dir, was da falsch läuft\n/);
+  await say(p, ", aber nur auf dem iPhone.");
+  await p.waitForFunction(() => (window as any).rpcs.some((r: any) => r.method === "session.steer"));
+  // Said without a delegation of the voice model.
+  await hear(p, "und auf Deutsch");
+  await p.waitForFunction(() => (window as any).rpcs.filter((r: any) => r.method === "session.steer").length === 2, undefined, { timeout: 8000 });
+  // An order of its own, shown with a picture: still not behind the running one.
+  await p.waitForTimeout(4500);
+  await say(p, "Schreib auch Daniel.");
+  await p.waitForFunction(() => (window as any).rpcs.filter((r: any) => r.method === "session.steer").length === 3, undefined, { timeout: 8000 });
+  const all = await steered(p);
+  assert.match(all[0], /^aber nur auf dem iPhone\.\n\n--- Attached Context ---\n\[Jeff-App: gesprochen, während du arbeitest\]/);
+  assert.match(all[1], /^und auf Deutsch\n/);
+  assert.match(all[2], /^Schreib auch Daniel\.\n\n\[Angehängte Datei: .*still\.jpg/);
+  assert.deepEqual(await p.evaluate(() => (window as any).queued), [], "nothing waits behind the turn");
+  await p.evaluate(() => (window as any).finish("Beides ist fertig."));
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => e.content === "Beides ist fertig."));
+  await p.waitForTimeout(1500);
+  assert.deepEqual(await answers(p), ["Beides ist fertig."], "said once");
+  assert.equal(await p.locator(BAR + ".listening").count(), 1);
+  assert.equal((await posts(p, "/api/sessions/start")).length, 1);
+  await p.close();
+});
+
+test("two orders one after the other: each on its own, each answered", async () => {
+  const p = await open("heute");
+  await start(p);
+  await say(p, "Starte die Prüfung.");
+  await said(p, 1);
+  await p.waitForTimeout(300);
+  await say(p, "Schreib Daniel.");
+  await said(p, 2);
+  const texts = (await p.evaluate(() => (window as any).rpcs.filter((r: any) => r.method === "prompt.submit").map((r: any) => r.params.text))) as string[];
+  assert.equal(texts.length, 1);
+  assert.match(texts[0], /^Schreib Daniel\./);
+  assert.ok(!/während du arbeitest/.test(texts[0]));
+  assert.deepEqual(await steered(p), []);
+  await p.close();
+});
+
+test("hanging up: half a sentence never becomes an order, a finished one still does", async () => {
+  const p = await open("heute");
+  await start(p);
+  await say(p, "Lösch bitte die");
+  await p.waitForTimeout(200);
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  await p.waitForTimeout(3000);
+  assert.equal((await posts(p, "/api/sessions/start")).length, 0);
+  await start(p);
+  await say(p, "Räum die Ablage auf.");
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  await started(p);
+  await p.waitForTimeout(500);
+  assert.deepEqual((await posts(p, "/api/sessions/start")).map((x) => x.prompt.split("\n")[0]), ["Räum die Ablage auf."]);
+  await p.close();
+});
+
 const knows = (p: Page) => live(p, "L.sent.filter((e) => e.type === 'session.thinking.append').map((e) => e.content)") as Promise<string[]>;
 const three = [kid("a", "Navbar umbauen"), kid("b", "Auto-Bereich"), kid("c", "Mockup Kalender")];
 

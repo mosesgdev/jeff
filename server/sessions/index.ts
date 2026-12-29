@@ -41,7 +41,7 @@ import { sideTitle } from "../../web/src/lib/btw.ts";
 import { activeProjectOf, projectBrief, projectOf, type Project } from "../projects/index.ts";
 import { COORD_REMINDER, COORD_VERSION, coordinatorText } from "../projects/coordinatorText.ts";
 import { autoProject, AUTO_LATER_MS } from "../projects/auto.ts";
-import { spokenText, triage, type Triage } from "../projects/triage.ts";
+import { spokenText, triage, type Place, type Triage } from "../projects/triage.ts";
 import { callText, enough, something } from "../projects/callTopic.ts";
 import { isNew, ownKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session as ViewSession } from "../../web/src/lib/sessions.ts";
@@ -1320,8 +1320,8 @@ export function byId(id: string) {
 /** Hermes has no such session (any more): the gateway says not_found, REST answers 404. */
 export const missingHistory = (e: unknown) => /^not_found$|\/messages\S*: 404\b/.test(String((e as Error)?.message ?? e));
 
-/** An iPhone app from before build 110 does not say `call`: only its calls (and the watch's) start with these words. */
-const oldCall = (b: any) => b.voice === true && b.title === "Gespräch mit Jeff" && b.titleSource === "derived";
+/** A client from before `call`: only its calls name an origin, or start with these words while spoken (iPhone, watch). */
+const oldCall = (b: any) => (typeof b.voiceFrom === "string" && !!b.voiceFrom) || b.voice === true && b.title === "Gespräch mit Jeff" && b.titleSource === "derived";
 
 export function sessionRoutes() {
   // /api/media serves a file outside Hermes' cache only when this session's answers name it (hermes/media.ts).
@@ -1373,7 +1373,9 @@ export function sessionRoutes() {
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
     const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null, call: b.call === true || oldCall(b) });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
-    return b.voice === true ? (markVoice(started.id, prompt) ?? started) : started;
+    if (b.voice === true) return markVoice(started.id, prompt) ?? started;
+    callSaid(started.id, prompt);
+    return started;
   });
 
   /** /btw (side: true, prompt = the question) and /branch (side: false) from a session's composer. */

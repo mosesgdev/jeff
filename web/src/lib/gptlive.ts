@@ -8,6 +8,7 @@ import { noteSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { post, shell } from "./api.ts";
 import { CallStand, type StandSession } from "./callStand.ts";
+import { AGAIN, CallTurn, SAME, WORKING, type HandOff } from "./callTurn.ts";
 import { canShareScreen, detailLine, grabStill, liveShare, pickScreen, refusalNote, SHARE_OFF, SHARE_ON, takesVideo, watchTrack, type ShareNote, type ShareState } from "./liveShare.ts";
 
 export type LiveLine = { who: "du" | "jeff"; text: string };
@@ -96,14 +97,14 @@ export type LiveOrigin = { id: string; title: string; context: string };
 
 /**
  * Starts a conversation. `ask` gets what Alex said since the last hand-off (and `still`, one picture of the screen, when
- * he shares it right then) and resolves with Jeff's answer;
+ * he shares it right then; `more`: his last sentence goes on) and resolves with Jeff's answer;
  * `session` names the Hermes session it goes to (shown in the panel). `origin`: the session open when Alex
  * started the call; the voice model gets its context, and `ask` gets it too (for Jeff's first message).
  * `stand`: the server's session list; the voice hears from it how the Unter-Sessions of `state.session` stand, and
  * `told` when it was given a later answer of Jeff's to say. `since`: this call goes on with one whose line broke then.
  * `onEnd` runs once when the call is over (`broke`: the line did, Alex did not hang up). While a call runs, a second start does nothing (false).
  */
-export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; stand?: () => { sessions: readonly StandSession[]; online: boolean }; since?: number | null; told?: (stateAt: number) => void; onEnd?: (broke: boolean) => void }): Promise<boolean> {
+export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null, more: boolean) => Promise<string>; session?: string | null; context?: string; origin?: string | null; stand?: () => { sessions: readonly StandSession[]; online: boolean }; since?: number | null; told?: (stateAt: number) => void; onEnd?: (broke: boolean) => void }): Promise<boolean> {
   if (inCall()) return false;
   stopLive();
   put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null, muted: false, share: "none", shareNote: null });
@@ -136,22 +137,56 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
   const startStand = () => {
     if (!opts.stand || stand) return;
     const s = (stand = new CallStand({ know: (t) => append("session.thinking.append", t), say: (t) => append("session.commentary.append", t), told: opts.told }, opts.since ?? null));
-    let sound = { mic: false, voice: false };
-    let asking = false;
     const tick = () => {
-      if (s.waiting && !asking) {
-        asking = true;
-        void loud(pc).then((x) => ((sound = x), (asking = false)));
-      } else if (!s.waiting) sound = { mic: false, voice: false };
       s.tick({ now: Date.now(), call: state?.session ?? null, ...opts.stand!(), ...sound });
     };
     tick();
     standTick = setInterval(tick, 250);
   };
+  // When his words go to Jeff (callTurn.ts), and the sound both watchers listen for.
+  let sound = { mic: false, voice: false };
+  let measuring = false;
+  const listen = setInterval(() => {
+    if ((turn.holding || stand?.waiting) && !measuring) {
+      measuring = true;
+      void loud(pc).then((x) => ((sound = x), (measuring = false)));
+    } else if (!turn.holding && !stand?.waiting) sound = { mic: false, voice: false };
+    turn.tick(Date.now(), sound.mic);
+  }, 100);
+  // In the order he spoke: an addition never overtakes an order whose still is not drawn yet.
+  let inOrder: Promise<unknown> = Promise.resolve();
+  const handOff = (h: HandOff) => {
+    noteSpoken(h.text);
+    if (h.id === null) stand?.asked(Date.now()), put({ phase: "asking" });
+    const drawn = share.still();
+    const asked = inOrder.then(() => drawn).then((still) => ({ answer: opts.ask(h.text, origin, still, h.more) }));
+    inOrder = asked.catch(() => {});
+    asked
+      .then((x) => x.answer)
+      .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
+      .then((answer) => {
+        if (closed) return;
+        const say = turn.answered(h.key, answer, Date.now());
+        // At most ~500 tokens go back; the voice summarises anyway. An answer it has got already is not said again.
+        dc.send(JSON.stringify({ type: say ? "session.commentary.append" : "session.thinking.append", event_id: `jeff_${++n}`, delegation_id: h.id, content: say ? answer.slice(0, 1800) : SAME }));
+        stand?.answered(answer, Date.now());
+        put({ phase: turn.busy ? "asking" : "listening" });
+      });
+  };
+  const turn = new CallTurn({
+    go: handOff,
+    same: (id, working) => {
+      dc.send(JSON.stringify({ type: working ? "session.thinking.append" : "session.commentary.append", event_id: `stand_same_${++n}`, delegation_id: id, content: working ? WORKING : AGAIN }));
+      stand?.answered("", Date.now());
+      if (!turn.busy) put({ phase: "listening" });
+    },
+  });
   const stop = (broke = false) => {
     if (closed) return;
+    turn.close(Date.now());
     closed = true;
     clearInterval(standTick);
+    clearInterval(listen);
     share.close();
     watchTrack(null);
     shareFn = null;
@@ -171,7 +206,6 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
   const fail = (msg: string) => closed || (stop(!!stand), put({ phase: "error", error: msg }));
   pc.ontrack = (e) => ((audio.srcObject = e.streams[0]), (streams = { ...streams, remote: e.streams[0] ?? null }));
   const dc = pc.createDataChannel("oai-events");
-  let heard = ""; // what Alex said since the last hand-off to Jeff
   let n = 0;
   dc.onmessage = (m) => {
     let e: any;
@@ -187,30 +221,17 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
         put({ phase: "listening" });
         return startStand();
       case "session.input_transcript.delta":
-        heard += e.delta ?? "";
+        turn.heard(e.delta ?? "", Date.now());
         stand?.heard(e.delta ?? "", Date.now());
         return say("du", e.delta ?? "");
       case "session.output_transcript.delta":
+        turn.spoke(Date.now());
         stand?.spoke(e.delta ?? "", Date.now());
         return say("jeff", e.delta ?? "");
       case "session.delegation.created": {
-        const id = e.delegation?.id ?? e.delegation_id;
-        const text = heard.trim() || (state?.lines.filter((l) => l.who === "du").slice(-1)[0]?.text ?? "");
-        heard = "";
-        noteSpoken(text);
+        // Alex may not have finished: the words go when he has (turn → handOff).
         put({ phase: "asking" });
-        stand?.asked(Date.now());
-        share
-          .still()
-          .then((still) => opts.ask(text, origin, still))
-          .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
-          .then((answer) => {
-            if (closed) return;
-            // At most ~500 tokens go back; the voice summarises anyway.
-            dc.send(JSON.stringify({ type: "session.commentary.append", event_id: `jeff_${++n}`, delegation_id: id, content: answer.slice(0, 1800) }));
-            stand?.answered(answer, Date.now());
-            put({ phase: "listening" });
-          });
+        if (turn.delegated(String(e.delegation?.id ?? e.delegation_id ?? ""), Date.now())) stand?.asked(Date.now());
         return;
       }
       case "session.closed": {

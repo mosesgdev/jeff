@@ -38,7 +38,7 @@ export const Kind = {
   failed: 25,
   // the voice frame seq (uint16 LE) from which Jeff's voice is new again after a `cut`: the watch drops older ones
   cutAt: 27,
-  // server → iPhone only: the voice model hands a question to Jeff, JSON {id, text}
+  // server → iPhone only: the voice model hands a question to Jeff, JSON {id, text, more} (more: his last sentence goes on)
   delegate: 26,
 } as const;
 export type KindName = keyof typeof Kind;
