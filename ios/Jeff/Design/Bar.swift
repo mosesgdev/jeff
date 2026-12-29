@@ -233,7 +233,7 @@ struct NavBar: View {
               if i == 1, waits { Circle().fill(T.blue).frame(width: 9, height: 9).offset(x: 9, y: -5).transition(.scale.combined(with: .opacity)) }
             }
             .frame(width: Self.pill.width, height: Self.pill.height)
-            .background { if on { Capsule().fill(T.chip).matchedGeometryEffect(id: "pill", in: space) } }
+            .background { if on { Capsule(style: .circular).fill(T.chip).matchedGeometryEffect(id: "pill", in: space) } }
             .frame(maxWidth: Self.step).contentShape(Rectangle())
         }
         .buttonStyle(ComposerPress())
@@ -254,7 +254,7 @@ struct NavBar: View {
   static var bottomGap: CGFloat { safeBottom > 0 ? 30 : T.s2 }
 }
 
-/// One of the three symbols: an outline, filled when chosen. The tray and the bee are drawn after the design (SF Symbols
+/// One of the three symbols: an outline, filled when chosen. Jeff, the tray and the bee are the design's shapes (SF Symbols
 /// has no bee, and its tray is a flat dish); Jeff chosen is his own picture.
 struct NavIcon: View {
   let tab: Int
@@ -263,12 +263,12 @@ struct NavIcon: View {
     let line = StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
     Group {
       switch (tab, on) {
-      case (0, true): JeffFace(size: 34)
-      case (0, false): HatHead().stroke(style: line).frame(width: 19, height: 27)
-      case (1, true): TrayShape(filled: true).fill(style: FillStyle(eoFill: true)).frame(width: 22, height: 22)
-      case (1, false): TrayShape().stroke(style: line).frame(width: 21, height: 21)
-      case (_, true): BeeShape(filled: true).fill(style: FillStyle(eoFill: true)).frame(width: 29, height: 19)
-      default: BeeShape().stroke(style: line).frame(width: 29, height: 20)
+      case (0, true): JeffFace(size: 32)
+      case (0, false): JeffOutline().frame(width: 28, height: 28)
+      case (1, true): TrayShape(filled: true).fill(style: FillStyle(eoFill: true)).frame(width: 21, height: 21)
+      case (1, false): TrayShape().stroke(style: line).frame(width: 20, height: 20)
+      case (_, true): BeeFilled().fill(style: FillStyle(eoFill: true)).frame(width: 29, height: 20)
+      default: BeeOutline().frame(width: 29, height: 20)
       }
     }
     .foregroundStyle(on ? T.ink : T.ink2)
@@ -276,25 +276,34 @@ struct NavIcon: View {
   }
 }
 
-/// Jeff's outline: the round head with its two eyes under the chef's hat, leaning like in his picture. 19 × 27.
-private struct HatHead: Shape {
+private extension Path {
+  /// SVG's `A r r 0 large sweep x y`, as the design's symbols are written.
+  mutating func svgArc(_ r: CGFloat, large: Bool, sweep: Bool, to e: CGPoint) {
+    guard let s = currentPoint else { return }
+    let dx = e.x - s.x, dy = e.y - s.y, d = hypot(dx, dy), h = sqrt(max(0, r * r - d * d / 4)) * (large == sweep ? 1 : -1)
+    let c = CGPoint(x: (s.x + e.x) / 2 + h * dy / d, y: (s.y + e.y) / 2 - h * dx / d)
+    addArc(center: c, radius: max(r, d / 2), startAngle: .radians(atan2(s.y - c.y, s.x - c.x)), endAngle: .radians(atan2(e.y - c.y, e.x - c.x)), clockwise: !sweep)
+  }
+  func pen(_ w: CGFloat) -> Path { strokedPath(StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round)) }
+}
+private func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+
+/// Jeff's outline (approved design, 29 Dec): the round head with two eyes under the chef's hat. The design's box: 10 4 112 112.
+struct JeffOutline: Shape {
   func path(in r: CGRect) -> Path {
-    let k = r.width / 19
-    func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * k, y: r.minY + y * k) }
-    var s = Path()
-    s.move(to: p(4.1, 11.6))
-    s.addCurve(to: p(2.8, 9), control1: p(3.9, 10.6), control2: p(3.4, 9.7))
-    s.addCurve(to: p(5.1, 3.2), control1: p(-0.4, 6.9), control2: p(1.3, 2.7))
-    s.addCurve(to: p(12.3, 3.2), control1: p(6.4, 0), control2: p(11, 0))
-    s.addCurve(to: p(17.3, 9.6), control1: p(17.6, 1.2), control2: p(20.8, 6.6))
-    s.addCurve(to: p(15.7, 14.2), control1: p(16.5, 11), control2: p(16.2, 12.6))
-    s.addQuadCurve(to: p(4.1, 11.6), control: p(10, 11.7))
-    s.closeSubpath()
+    var hat = Path()
+    hat.move(to: pt(50, 53)); hat.addLine(to: pt(45.5, 42.5))
+    hat.svgArc(12.5, large: false, sweep: true, to: pt(54, 19.5))
+    hat.svgArc(16.5, large: false, sweep: true, to: pt(83.5, 20))
+    hat.svgArc(14, large: false, sweep: true, to: pt(100.5, 45.5))
+    hat.addLine(to: pt(96, 62)); hat.addQuadCurve(to: pt(50, 53), control: pt(73, 53)); hat.closeSubpath()
     // The head, open where the hat sits.
-    s.move(to: p(3.4, 13.7))
-    s.addArc(center: p(8.4, 18.9), radius: 7.7 * k, startAngle: .degrees(226), endAngle: .degrees(332), clockwise: true)
-    for x in [6.4, 10.8] { s.move(to: p(x, 16.6)); s.addLine(to: p(x, 18.6)) }
-    return s
+    hat.move(to: pt(45.5, 63)); hat.svgArc(30.5, large: true, sweep: false, to: pt(95, 71))
+    var eyes = Path()
+    for x in [59.0, 77] { eyes.move(to: pt(x, 74)); eyes.addLine(to: pt(x, 83)) }
+    var s = hat.pen(6.2); s.addPath(eyes.pen(7))
+    let k = r.width / 112
+    return s.applying(CGAffineTransform(translationX: r.minX - 10 * k, y: r.minY - 4 * k).scaledBy(x: k, y: k))
   }
 }
 
@@ -315,27 +324,31 @@ private struct TrayShape: Shape {
   }
 }
 
-/// Buzz's bee (design/icons/logo-buzz.svg): body, two wings, eyes and stripes. 29 × 20; filled, eyes and stripes are holes.
-private struct BeeShape: Shape {
-  var filled = false
+/// The bee's box is 466 × 309 (design/icons/logo-buzz.svg), in the middle of the frame.
+private func beeBox(_ r: CGRect) -> CGAffineTransform {
+  let k = min(r.width / 466, r.height / 309)
+  return CGAffineTransform(translationX: r.midX - 233 * k, y: r.midY - 154.5 * k).scaledBy(x: k, y: k)
+}
+/// Buzz's outline (approved design, 29 Dec): two open wings, the body, eyes and stripes.
+struct BeeOutline: Shape {
   func path(in r: CGRect) -> Path {
-    let k = r.width / 466, y0 = r.midY - 154.5 * k
-    func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: r.minX + x * k, y: y0 + y * k, width: w * k, height: h * k) }
-    func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * k, y: y0 + y * k) }
-    var s = Path()
-    if filled {
-      s.addPath(Path(ellipseIn: box(0, 62.8, 183.4, 183.4)).union(Path(ellipseIn: box(282.6, 62.8, 183.4, 183.4))).union(Path(roundedRect: box(128, 0, 210, 309), cornerRadius: 34 * k)))
-      for x in [166.3, 249] { s.addEllipse(in: box(x, 57.4, 54, 54)) }
-      for y in [157.2, 235.1] { s.addRect(box(166.5, y, 136.5, 38)) }
-      return s
-    }
-    s.addRoundedRect(in: box(128, 0, 210, 309), cornerSize: CGSize(width: 34 * k, height: 34 * k))
-    // The wings meet the body at its sides.
-    s.move(to: pt(128, 72)); s.addArc(center: pt(91.7, 154.5), radius: 88 * k, startAngle: .degrees(-66), endAngle: .degrees(66), clockwise: true)
-    s.move(to: pt(338, 237)); s.addArc(center: pt(374.3, 154.5), radius: 88 * k, startAngle: .degrees(114), endAngle: .degrees(-114), clockwise: true)
-    for x in [200.0, 266] { s.addEllipse(in: box(x - 9, 82, 18, 18)) }
-    for y in [171.0, 236] { s.move(to: pt(192, y)); s.addLine(to: pt(274, y)) }
-    return s
+    var l = Path(roundedRect: CGRect(x: 140, y: 6, width: 186, height: 297), cornerRadius: 34)
+    l.move(to: pt(140, 90)); l.svgArc(80, large: true, sweep: false, to: pt(140, 219))
+    l.move(to: pt(326, 90)); l.svgArc(80, large: true, sweep: true, to: pt(326, 219))
+    for y in [168.0, 236] { l.move(to: pt(196, y)); l.addLine(to: pt(270, y)) }
+    var s = l.pen(25)
+    for x in [202.0, 264] { s.addEllipse(in: CGRect(x: x - 21, y: 67, width: 42, height: 42)) }
+    return s.applying(beeBox(r))
+  }
+}
+/// Buzz chosen: the same bee filled, eyes and stripes are holes (even-odd).
+struct BeeFilled: Shape {
+  func path(in r: CGRect) -> Path {
+    var s = Path(ellipseIn: CGRect(x: 0, y: 62.8, width: 183.4, height: 183.4)).union(Path(ellipseIn: CGRect(x: 282.6, y: 62.8, width: 183.4, height: 183.4)))
+      .union(Path(roundedRect: CGRect(x: 128, y: 0, width: 210, height: 309), cornerRadius: 34))
+    for x in [193.3, 276] { s.addEllipse(in: CGRect(x: x - 27, y: 57.4, width: 54, height: 54)) }
+    for y in [157.0, 235] { s.addPath(Path(roundedRect: CGRect(x: 166, y: y, width: 137, height: 38), cornerRadius: 5)) }
+    return s.applying(beeBox(r))
   }
 }
 
