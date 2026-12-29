@@ -1,0 +1,262 @@
+// The ways between Bereich, project, coordinator, session and Unter-Session (Alex, 29 Dec: from inside a Bereich, one
+// click to where he wants to go), on the whole real app with made-up data (web/test/telefon, `?wege`): "Bereich
+// wählen" opens on a press anywhere on it whatever runs, the project's name leads to its coordinator and the list stays,
+// its arrow folds, the way back to the session, the session's own artifacts. Headless Chrome, never a window on screen.
+// Run: pnpm test:web (needs Google Chrome; set CHROME_PATH otherwise).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ViteDevServer } from "vite";
+import react from "@vitejs/plugin-react";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { fakeLive } from "./livecall/fake.ts";
+import { endBrowser } from "./end.ts";
+
+let vite: ViteDevServer;
+let browser: Browser;
+let url = "";
+before(async () => {
+  vite = await createServer({ configFile: false, root: import.meta.dirname + "/telefon", publicDir: import.meta.dirname + "/../public", cacheDir: import.meta.dirname + "/../../node_modules/.vite-wege-test", plugins: [react()], logLevel: "error", server: { host: "127.0.0.1", port: 0 }, optimizeDeps: { include: ["react", "react-dom/client", "react/jsx-dev-runtime"] } });
+  await vite.listen();
+  url = `http://127.0.0.1:${(vite.httpServer!.address() as { port: number }).port}/?wege`;
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }) });
+});
+after(async () => {
+  await endBrowser(browser);
+  await vite?.close();
+});
+
+async function open(view: string, o: { width?: number; call?: boolean } = {}): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: o.width ?? 1440, height: 860 } });
+  page.setDefaultTimeout(8000);
+  if (o.call) await page.addInitScript(fakeLive, { answer: "video" });
+  await page.addInitScript(() => localStorage.setItem("jeff.nav", "top"));
+  await page.goto(url + "#" + encodeURIComponent(view));
+  await page.waitForSelector("header.tb");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".rd-rail").count(), 0, "the navbar, never the rail");
+  return page;
+}
+const at = (page: Page) => page.evaluate(() => decodeURIComponent(location.hash.slice(1)));
+const line = (page: Page, name: string) => page.locator(".st-ph", { has: page.locator(".st-pn", { hasText: new RegExp(`^${name}$`) }) });
+const back = (page: Page) => page.locator(".rd-coord-h > .rd-back, .rd-phead > .rd-back").first();
+const listLeft = (page: Page) => page.$eval(".rd-split-l", (e) => Math.round(e.getBoundingClientRect().width));
+
+// ---- "Bereich wählen" ----
+type Run = { name: string; view: string; run?: boolean; call?: boolean; width?: number };
+const RUNS: Run[] = [
+  { name: "ruhig", view: "heute" },
+  { name: "Session läuft", view: "jeff", run: true },
+  { name: "Anruf mit Bildschirmfreigabe", view: "heute", call: true },
+  { name: "beides, Session offen", view: "bereich:nord|hermes~angebot", run: true, call: true },
+  { name: "beides, 955px", view: "bereich:nord", run: true, call: true, width: 955 },
+];
+for (const c of RUNS)
+  test(`"Bereich wählen" opens on a press anywhere on it: ${c.name}`, async () => {
+    const page = await open(c.view, c);
+    if (c.call) {
+      await page.getByRole("button", { name: "Jeff anrufen" }).click();
+      await page.click("section.rd-live .share");
+      await page.waitForSelector("section.rd-live .share.on");
+      await page.evaluate(() => void setInterval(() => (window as any).live.emit({ type: "session.input_transcript.delta", delta: "wort " }), 60));
+    }
+    // the session's events come in while he presses; its state flips, so the Eingang's count beside the button changes
+    if (c.run)
+      await page.evaluate(() => {
+        let i = 0;
+        const s = { id: "hermes~planung", harness: "hermes", native: "planung", area: "nord", title: "Planung", seenAt: 1, createdAt: 1, project: "messe", item: null, buzz: null, parent: null, ask: null, asks: false, answer: "" };
+        setInterval(() => (i++, (window as any).__live({ t: "session.changed", session: { ...s, state: i % 40 < 30 ? "running" : "waiting", stateAt: Date.now(), updatedAt: Date.now(), preview: "Schritt " + i } })), 40);
+      });
+    await page.evaluate(() => {
+      const w = window as any;
+      for (const t of ["pointerdown", "pointerup", "click"]) window.addEventListener(t, (e: any) => (w.ev ??= []).push(`${t}@${e.clientX.toFixed(1)},${e.clientY.toFixed(1)} ${e.target.className?.baseVal ?? e.target.className}`), true);
+    });
+    const missed: string[] = [];
+    for (const fy of [0.02, 0.5, 0.98])
+      for (const fx of [0.005, 0.03, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97, 0.995]) {
+        const b = (await page.locator(".tb-sel").boundingBox())!;
+        await page.evaluate(() => void ((window as any).ev = []));
+        await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy);
+        await page.mouse.down();
+        await page.waitForTimeout(60);
+        await page.mouse.up();
+        await page.waitForTimeout(20);
+        const hit = ((await page.evaluate(() => (window as any).ev[0])) as string) ?? "";
+        // moved by the count between looking and pressing: that press was on the neighbour, not on the button
+        const moved = (await page.locator(".tb-sel").boundingBox())!.x !== b.x && !/tb-sel|tb-an/.test(hit);
+        if (!(await page.locator(".tb-area .tb-menu").count()) && !moved) missed.push(`${fx},${fy}: ${(await page.evaluate(() => (window as any).ev)).join(" | ")}`);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".tb-menu", { state: "detached" });
+      }
+    assert.deepEqual(missed, []);
+    await page.close();
+  });
+
+test('"Bereich wählen": a second press closes it, the keyboard opens it once, nothing shrinks under the pointer', async () => {
+  const page = await open("bereich:nord");
+  const sel = page.locator(".tb-sel");
+  await sel.click();
+  assert.equal(await page.locator(".tb-area .tb-menu").count(), 1);
+  await sel.click();
+  assert.equal(await page.locator(".tb-area .tb-menu").count(), 0);
+  await sel.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".tb-area .tb-menu").count(), 1);
+  await page.keyboard.press("Escape");
+  const b = (await sel.boundingBox())!;
+  await page.mouse.move(b.x + 20, b.y + 10);
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  assert.equal((await sel.boundingBox())!.width, b.width);
+  await page.mouse.up();
+  await page.close();
+});
+
+test("the menu lists the coordinators under their Bereich, one click opens one; closed ones and projects without one are not there", async () => {
+  const page = await open("heute");
+  await page.locator(".tb-sel").click();
+  const rows = await page.locator(".tb-area .tb-menu [role=menuitem]").evaluateAll((es) => es.map((e) => (e.classList.contains("tb-co") ? "  " : "") + e.querySelector(".tb-an")!.textContent));
+  assert.deepEqual(rows, ["Kunde Nord", "  Messe", "Kunde Süd", "  Filiale", "Kunde West"]);
+  await page.getByRole("menuitem", { name: "Koordinator Filiale, Kunde Süd" }).click();
+  assert.equal(await at(page), "bereich:sued/filiale");
+  await page.waitForSelector(".rd-coord-hello");
+  await page.close();
+});
+
+// ---- the coordinator in one click ----
+test("the project's name opens its coordinator beside the list, also from another project's session; one click back", async () => {
+  const page = await open("bereich:nord|hermes~regale");
+  const w = await listLeft(page);
+  await page.$eval(".st", (e) => void ((e as any).mark = 1));
+  await line(page, "Messe").locator(".st-hb").click();
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  assert.equal(await at(page), "bereich:nord/messe|koordinator");
+  assert.equal(await listLeft(page), w, "the list keeps its place and width");
+  assert.equal(await page.$eval(".st", (e) => (e as any).mark), 1, "it is the same list, not a new one");
+  assert.equal(await line(page, "Messe").locator(".st-hb").getAttribute("aria-current"), "true");
+  assert.equal(await page.locator('.st-row[data-id="hermes~koord"]').count(), 0, "the coordinator is the project's line, not a row in it");
+  assert.equal(await page.locator('.st-row[data-id="hermes~kind"]').count(), 1, "its sessions stand in the project");
+  // the way back is the session, also after a reload
+  await page.reload();
+  await page.waitForSelector(".rd-split-r .rd-coord-h");
+  assert.match((await back(page).textContent())!, /Regale zählen/);
+  await back(page).click();
+  assert.equal(await at(page), "bereich:nord|hermes~regale");
+  // Zurück and Vor of the navbar
+  await page.getByRole("button", { name: /^Zurück \(/ }).click();
+  await page.waitForSelector(".rd-split-r .rd-coord-h");
+  assert.match((await back(page).textContent())!, /Regale zählen/);
+  await page.getByRole("button", { name: /^Vor \(/ }).click();
+  await page.waitForSelector('.st-row.on[data-id="hermes~regale"]');
+  await page.close();
+});
+
+test("settings beside the list and back keep the list and the way to the session; Esc is the way back too", async () => {
+  const page = await open("bereich:nord|hermes~regale");
+  await line(page, "Messe").locator(".st-hb").click();
+  await page.getByRole("button", { name: "Mehr zu Messe" }).last().click();
+  await page.getByRole("menuitem", { name: "Einstellungen" }).click();
+  await page.waitForSelector(".rd-split-r .rd-pset");
+  await page.getByRole("button", { name: "Mehr zu Messe" }).last().click();
+  await page.getByRole("menuitem", { name: "Zurück zu Messe" }).click();
+  await page.waitForSelector(".rd-split-r .rd-coord");
+  assert.match((await back(page).textContent())!, /Regale zählen/);
+  await page.locator(".rd-split-r .rd-h1").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await at(page), "bereich:nord|hermes~regale");
+  await page.close();
+});
+
+test("a project without coordinator opens its page, with the way back to the session", async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  await line(page, "Lager").locator(".st-hb").click();
+  assert.equal(await at(page), "bereich:nord/lager");
+  assert.equal(await page.locator(".rd-phead .rd-h1").textContent(), "Lager");
+  assert.match((await back(page).textContent())!, /Angebot für Nord prüfen/);
+  await back(page).click();
+  assert.equal(await at(page), "bereich:nord|hermes~angebot");
+  await page.close();
+});
+
+test("the arrow folds and unfolds without leaving the session; its touch is 40px and never over the name or '+'", async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  const lager = line(page, "Lager");
+  const tog = lager.locator(".st-tog");
+  assert.equal(await tog.getAttribute("aria-expanded"), "false");
+  await tog.click();
+  assert.equal(await tog.getAttribute("aria-expanded"), "true");
+  assert.equal(await page.locator('.st-row[data-id="hermes~regale"]').count(), 1);
+  await tog.click();
+  assert.equal(await tog.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".st-ss").count(), 0, "all folded");
+  assert.equal(await at(page), "bereich:nord|hermes~angebot");
+  // what a click finds along the line: the name, "+", the arrow, each in one piece
+  await lager.hover();
+  await page.waitForTimeout(250);
+  const seen = await lager.evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    const n: Record<string, number> = {};
+    const order: string[] = [];
+    for (let x = b.left + 1; x < b.right; x++) {
+      const k = document.elementFromPoint(x, b.top + b.height / 2)?.closest("button")?.className ?? "-";
+      n[k] = (n[k] ?? 0) + 1;
+      if (order.at(-1) !== k) order.push(k);
+    }
+    return { n, order };
+  });
+  assert.deepEqual(seen.order, ["st-hb", "st-act", "st-tog"]);
+  assert.ok(seen.n["st-tog"] >= 36, `arrow ${seen.n["st-tog"]}px`);
+  // "Ohne Projekt" only folds, on its name too
+  await line(page, "Ohne Projekt").locator(".st-hb").click();
+  assert.equal(await page.locator('.st-row[data-id="hermes~lose"]').count(), 1);
+  assert.equal(await at(page), "bereich:nord|hermes~angebot");
+  await page.close();
+});
+
+test("the head's project leads to the coordinator; the arrow beside it changes the assignment", async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  await page.getByRole("button", { name: "Projekt ändern, jetzt Messe" }).click();
+  await page.getByRole("menuitem", { name: "Lager" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Ohne Projekt" }).count(), 1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Koordinator Messe öffnen" }).click();
+  assert.equal(await at(page), "bereich:nord/messe|koordinator");
+  assert.match((await back(page).textContent())!, /Angebot für Nord prüfen/);
+  await page.close();
+});
+
+test("an Unter-Session: its row under its session opens it, the head leads to its project", async () => {
+  const page = await open("bereich:nord|hermes~regale");
+  await page.locator('.st-row[data-id="hermes~unter"] .st-main').click();
+  assert.equal(await at(page), "bereich:nord|hermes~unter");
+  await page.getByRole("button", { name: "Projekt Lager öffnen" }).click();
+  assert.equal(await at(page), "bereich:nord/lager");
+  await page.close();
+});
+
+test("a Bereich without projects: no lines, no coordinators, nothing broken", async () => {
+  const page = await open("bereich:west");
+  assert.equal(await page.locator(".st-ph, .rd-pauto").count(), 0);
+  await page.close();
+});
+
+// ---- the session's own artifacts ----
+const pane = (page: Page) => page.locator(".rd-pane:not([hidden])");
+test("Artefakte: a tab with their number, newest first, only this session's; none: no tab; also without Bereich and project", async () => {
+  const page = await open("bereich:nord|hermes~angebot");
+  await page.getByRole("button", { name: "Nebenbereich" }).click();
+  await pane(page).getByRole("tab", { name: "Artefakte, 2" }).click();
+  assert.deepEqual(await pane(page).locator(".rd-art-row .rd-tr").allTextContents(), ["Angebot, zweite Fassung", "Angebot, erste Fassung"]);
+  await page.evaluate(() => void ((window as any).open = (u: string) => ((window as any).opened = u)));
+  await pane(page).locator(".rd-art-row").first().click();
+  assert.equal(await page.evaluate(() => (window as any).opened), "https://claude.ai/artifact/neu1");
+  await page.close();
+  const none = await open("bereich:nord|hermes~regale");
+  await none.getByRole("button", { name: /^Nebenbereich/ }).click();
+  await pane(none).getByRole("tab", { name: /Unter-Sessions/ }).waitFor();
+  assert.equal(await pane(none).getByRole("tab", { name: /Artefakte/ }).count(), 0);
+  await none.close();
+  const free = await open("jeff|hermes~frei");
+  await free.getByRole("button", { name: "Nebenbereich" }).click();
+  await pane(free).getByRole("tab", { name: "Artefakte, 1" }).waitFor();
+  await free.close();
+});

@@ -1320,6 +1320,15 @@ body.shell-mac .rd {
 .rd :is(.tb-b, .tb-ib, .tb-search):active {
   scale: var(--press);
 }
+/* While a menu of the navbar is open, the heads under it do not drag the window (Mac): a drag region that comes later in
+   the page wins over the menu above it, and rows lying over a session's head could not be clicked (29 Dec). */
+body.shell-mac .rd:has(> .tb [aria-expanded="true"]) :is(.rd-ses-h, .rd-pane-h) {
+  -webkit-app-region: no-drag;
+}
+/* A menu button opens on the press (TopBar.tsx menuPress) and keeps its size: nothing moves under the pointer. */
+.rd .tb [aria-haspopup="menu"]:active {
+  scale: none;
+}
 /* the search is a wide field: 0.96 would pull its ends in by ~16px; wide controls press by --press-lg */
 .rd .tb-search:active {
   scale: var(--press-lg);
@@ -1329,6 +1338,10 @@ body.shell-mac .rd {
   content: "";
   position: absolute;
   inset: -2px -1px;
+}
+/* pressed it shrinks by up to 3px a side: its touch does not, so a press at the edge is also released on it */
+.rd .tb-b:active::after {
+  inset: -4px -6px;
 }
 .rd :is(.tb-b, .tb-ib, .tb-search):focus-visible {
   outline: 2px solid var(--focus);
@@ -1403,6 +1416,32 @@ body.shell-mac .rd {
 .rd .tb-menu .tb-mi {
   height: var(--h-bar);
   gap: var(--gap);
+}
+/* every Bereich with its coordinators: taller than the window it scrolls (the navbar and its gap above it) */
+.rd .tb-area > .tb-menu {
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* a coordinator under its Bereich: smaller and quieter, its tile where the Bereich's name starts */
+.rd .tb-menu .tb-co {
+  flex: none;
+  height: 32px;
+  padding-left: calc(var(--s2) + var(--col-tile) + var(--gap));
+  font-size: 13px;
+  color: var(--ink2);
+}
+.rd .tb-menu .tb-co:hover {
+  color: var(--ink);
+}
+.rd .tb-co > .st-pi {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.rd .tb-menu > .tb-mi {
+  flex: none;
 }
 .rd .tb-mi .tb-an {
   flex: 1;

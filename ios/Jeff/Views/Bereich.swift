@@ -3,7 +3,8 @@
 // state; under it its running and newly answered sessions), the others folded ("N weitere Projekte ohne offene
 // Arbeit", "Abgeschlossen (N)"), "Ohne Projekt", then the web's right column: coming Meetings, "Zuletzt fertig",
 // "Gemerkt im Bereich". A tap on a project narrows this view to it: Braucht dich, Läuft, Fertig, Meetings, then its
-// Projektkontext (Ziel, Stand, Regeln, the page, Gemerkt) and documents; "‹" widens it again. Long press: abschließen /
+// Projektkontext (Ziel, Stand, Regeln, the page, Gemerkt) and documents; "‹" widens it again. With a coordinator the
+// tap opens its conversation instead (Alex, 29 Dec), and the pill there this page. Long press: abschließen /
 // wieder öffnen, with Rückgängig. At most five rows per list, then "Alle anzeigen".
 import QuickLook
 import SwiftUI
@@ -17,6 +18,16 @@ struct BereichView: View {
   /// and plus ("Neue Session in …") take their place.
   var embedded = false
 
+  /// Opened as this project's page from a session, the coordinator or the iPad's list: back leads there, not to the
+  /// whole Bereich.
+  var start: String? = nil
+
+  init(areaId: String, embedded: Bool = false, start: String? = nil) {
+    self.areaId = areaId; self.embedded = embedded; self.start = start
+    _filter = State(initialValue: start)
+  }
+
+  @Environment(\.pad) private var pad
   @State private var filter: String?
   @State private var error: String?
   @State private var showArchived = false
@@ -112,7 +123,16 @@ struct BereichView: View {
   var body: some View {
     let m = Perf.measure("bereich body", "\(store.sessions.count) sessions") { model }
     Group {
-      if embedded { list(m).refreshable { hold = false; await reload() }.rootFrame { head(m) } } else {
+      if pad {
+        list(m)
+          .chatHead {
+            ChatHeader(title: fp?.name ?? area?.label ?? "Bereich", subtitle: fp == nil ? nil : area?.label) {
+              if let fp { Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }.accessibilityLabel("Mehr zu \(fp.name)") }
+            }
+          }
+          .buzzPage()
+          .safeAreaInset(edge: .bottom) { NewSessionComposer(areaId: areaId, project: filter) { self.error = $0 }.readingWidth() }
+      } else if embedded { list(m).refreshable { hold = false; await reload() }.rootFrame { head(m) } } else {
         list(m)
           .overviewHead { head(m) }
           .buzzPage()
@@ -177,6 +197,8 @@ struct BereichView: View {
       .padding(.horizontal, T.pad).padding(.bottom, T.s6)
       // The first section's heading brings its own space; the head's bubble already parts it from the head.
       .padding(.top, fp?.closedDate == nil ? -T.s4 : 0)
+      // iPad: under the head's title and over the composer (nothing on the iPhone).
+      .readingWidth(0)
       // The whole Bereich and one project are two lists: a lazy stack kept the dashboard's rows (with their project
       // chip) for the same sessions in the project's list; a new identity per scope draws each list fresh.
       .id(filter ?? "")
@@ -359,7 +381,7 @@ struct BereichView: View {
 
   /// A project with open work: icon, name, one line of its Ziel, its state on the right; its sessions under it.
   @ViewBuilder private func projectRow(_ g: BProj) -> some View {
-    Button { withAnimation(.snappy(duration: 0.22)) { filter = g.p.id } } label: {
+    Button { open(g.p) } label: {
       let big = dynamicType.isAccessibilitySize
       let state = Text(Self.stateLine(g.c)).font(T.meta).monospacedDigit().foregroundStyle(g.c.need > 0 ? T.stNeed : T.ink2)
       HStack(alignment: big ? .top : .center, spacing: T.gap) {
@@ -383,7 +405,7 @@ struct BereichView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityHint("Zeigt \(g.p.name)")
+    .accessibilityHint(g.p.coordinated ? "Öffnet den Koordinator" : "Zeigt \(g.p.name)")
     .contextMenu { projectMenu(g.p) }
     // At most three session lines (running first, the rows' order), then "+N weitere" into the project; what waits
     // for Alex stands whole under Braucht dich, the state line counts everything.
@@ -407,7 +429,7 @@ struct BereichView: View {
   /// A project without open work: one compact line (tile, name, Ziel, "Koordinator", last activity), a tap opens it.
   /// Closed ones the same with a check and their day, under "Abgeschlossen (N)".
   private func quietRow(_ p: Project, last: Double? = nil) -> some View {
-    Button { withAnimation(.snappy(duration: 0.22)) { filter = p.id } } label: {
+    Button { open(p) } label: {
       HStack(spacing: T.gap) {
         if p.closed != nil {
           Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink3).frame(width: 22, height: 22)
@@ -425,6 +447,12 @@ struct BereichView: View {
     }
     .buttonStyle(.plain)
     .contextMenu { projectMenu(p) }
+  }
+
+  /// A tap on a project (Alex, 29 Dec): straight to its coordinator, whose head leads on to the project's page; without
+  /// one this view narrows to it.
+  private func open(_ p: Project) {
+    if p.coordinated { settingsOf = .chat(p.area, p.id) } else { withAnimation(.snappy(duration: 0.22)) { filter = p.id } }
   }
 
   @ViewBuilder private func factsSection(_ fs: [Fact], title: String, key: String) -> some View {
@@ -596,7 +624,7 @@ struct BereichView: View {
   @ViewBuilder private func head(_ m: BModel) -> some View {
     let sub = countText(HomeStatus.parts(need: m.counts.need, blocked: 0, run: m.counts.run, neu: m.counts.neu))
     if let filter {
-      RootHeader(back: { withAnimation(.snappy(duration: 0.22)) { self.filter = nil } }, backLabel: "Alle Projekte in \(area?.label ?? "diesem Bereich")",
+      RootHeader(back: { if filter == start { dismiss() } else { withAnimation(.snappy(duration: 0.22)) { self.filter = nil } } }, backLabel: filter == start ? "Zurück" : "Alle Projekte in \(area?.label ?? "diesem Bereich")",
                  tile: AnyView(ProjectIcon(id: fp?.id ?? filter, name: fp?.name ?? filter, size: 28)), title: fp?.name ?? filter, sub: sub, root: embedded) {
         if let fp {
           Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }

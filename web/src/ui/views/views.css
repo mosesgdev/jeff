@@ -3253,6 +3253,49 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   opacity: 0;
   transition: opacity var(--d1) var(--ease), background-color var(--d1) var(--ease);
 }
+/* A project's arrow at the end of its line folds it (the name goes to its coordinator): always there, quiet. 28px wide,
+   its touch 40px: 8px right into the row's padding, 4px left into the gap after "+", as tall as the line. */
+.rd .st-tog {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ink4);
+  transition-property: background-color, color, scale;
+  transition-duration: var(--d1);
+  transition-timing-function: var(--ease);
+}
+.rd .st-tog::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px -4px -4px;
+}
+.rd .st-tog > .rd-ico {
+  transition: rotate var(--d1) var(--ease);
+}
+.rd .st-tog[aria-expanded="true"] > .rd-ico {
+  rotate: 90deg;
+}
+.rd .st-ph:hover .st-tog {
+  color: var(--ink3);
+}
+.rd .st-tog:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .st-tog:active {
+  scale: var(--press);
+}
+.rd .st-tog:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .st-ph.on {
+  background: var(--sel);
+}
 .rd .st-act:not(:focus-visible) {
   pointer-events: none;
 }
@@ -3346,6 +3389,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   content: "";
   position: absolute;
   inset: -3px -8px -3px 0;
+}
+/* beside the arrow "+" keeps to its own box, so neither takes the other's clicks */
+.rd .st-ph > .st-act:has(+ .st-tog)::after {
+  inset: -4px 4px -4px 0;
 }
 /* a status change cross-fades its glyph (scale 0.25 → 1, blur 4px → 0), never on the first paint */
 .rd .st[data-ready] .st-g > * {
@@ -3761,7 +3808,7 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-ses-hi[data-fit~="short"] > .rd-ses-tools > .rd-srv:not(.short) {
   display: none;
 }
-.rd .rd-ses-hi:is(.narrow, [data-fit~="auto"]) > .rd-pauto > .rd-pauto-w {
+.rd .rd-ses-hi:is(.narrow, [data-fit~="auto"]) > .rd-pauto > .rd-pauto-b > .rd-pauto-w {
   display: none;
 }
 .rd .rd-ses-hi[data-fit~="name"] .rd-back > .rd-tr,
@@ -3778,11 +3825,14 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 }
 .rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto {
   flex: none;
+}
+.rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto > .rd-pauto-b {
+  flex: none;
   width: var(--h-sm);
   padding: 0;
   justify-content: center;
 }
-.rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto > .rd-tr {
+.rd .rd-ses-hi[data-fit~="icon"] > .rd-pauto > .rd-pauto-b > .rd-tr {
   display: none;
 }
 .rd .rd-ses-hi[data-fit~="dot"] > .rd-ses-tools > :is(.rd-srv.short, .nb-hint) {
@@ -4685,28 +4735,53 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pauto {
   flex: none;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.rd .rd-pauto > button {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--gap-icon);
   height: var(--h-sm, 28px);
-  padding: 0 var(--s2);
   border-radius: var(--r-ctl);
   font-size: 12.5px;
   color: var(--ink2);
-  transition-property: background-color, color;
+  transition-property: background-color, color, scale;
   transition-duration: var(--d1);
 }
-.rd .rd-pauto::before {
+.rd .rd-pauto > .rd-pauto-b {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: var(--gap-icon);
+  padding: 0 var(--s15) 0 var(--s2);
+}
+/* the arrow: 24px wide, its touch 40px tall and reaching outward only, never over the name */
+.rd .rd-pauto > .rd-pauto-c {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  color: var(--ink3);
+}
+.rd .rd-pauto > button::before {
   content: "";
   position: absolute;
-  inset: -6px var(--hit-x, -4px);
+  inset: -6px 0 -6px var(--hit-x, -4px);
 }
-.rd .rd-pauto:hover {
+.rd .rd-pauto > .rd-pauto-c::before {
+  inset: -6px var(--hit-x, -4px) -6px 0;
+}
+.rd .rd-pauto > button:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
   color: var(--ink);
 }
-.rd .rd-pauto > .rd-tr {
+.rd .rd-pauto > button:active {
+  scale: var(--press);
+}
+.rd .rd-pauto > button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rd .rd-pauto > .rd-pauto-b > .rd-tr {
   max-width: 180px;
 }
 .rd .rd-pauto-w {
@@ -4829,6 +4904,21 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 /* beside the browser the column is narrow: the head starts at the session head's edge */
 .rd .rd-coord > .rd-ses-row:has(> .rd-pane:not([hidden])) .rd-ses-h {
   padding-left: var(--pad-head);
+}
+/* beside the list its head and composer stand on the open session's lines, so nothing jumps between the two */
+.rd .rd-split-r > .rd-coord .rd-ses-h {
+  padding-left: var(--pad-head);
+}
+.rd .rd-split-r > .rd-coord-empty {
+  padding: var(--s2) var(--s4) var(--s3);
+}
+/* both cards start on the same line: the row carries the offset, not the split alone */
+.rd .rd-withside:has(> .rd-split.with-tree + .rd-side.coord) {
+  padding-top: var(--card-top);
+  gap: var(--inset-win);
+}
+.rd .rd-withside:has(> .rd-split.with-tree + .rd-side.coord) > .rd-split.open.with-tree {
+  padding-top: 0;
 }
 /* before the first message: a calm page, the composer at its foot */
 .rd .rd-coord-b {

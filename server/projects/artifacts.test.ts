@@ -13,7 +13,7 @@ process.env.JEFF_VAULTS = join(root, "vaults");
 process.env.JEFF_CONFIG = join(root, "jeff.json");
 process.env.JEFF_DATA = join(root, "data");
 
-const { artifactsIn, projectArtifacts, _reads } = await import("./artifacts.ts");
+const { artifactsIn, projectArtifacts, sessionArtifacts, _reads } = await import("./artifacts.ts");
 const { _testSeed, archiveSession } = await import("../sessions/index.ts");
 
 const A = (id: string) => `https://claude.ai/artifact/${id}`;
@@ -64,6 +64,17 @@ test("the project's artifacts: coordinator, Unter-Sessions and other sessions; n
   assert.equal(plan.kind, "document");
   assert.equal(list.find((a) => a.id === "berichtx1")!.sessionTitle, "Session kind");
   assert.ok(!list.some((a) => ["fremdfremd", "archiviert", "useruser1"].includes(a.id)));
+});
+
+test("one session's own artifacts: not its Unter-Sessions', also without project and Bereich, none is an empty list", async () => {
+  assert.deepEqual((await sessionArtifacts("hermes~koord")).map((a) => a.id), ["planplan1"]);
+  said.lose = [{ role: "assistant", text: A("losalt111") }, { role: "assistant", text: A("losneu222") }];
+  seed("lose", { area: null });
+  assert.deepEqual((await sessionArtifacts("hermes~lose")).map((a) => a.id), ["losneu222", "losalt111"], "newest first");
+  said.leer = [{ role: "assistant", text: "Nichts veröffentlicht." }];
+  seed("leer", { project: "anderes" });
+  assert.deepEqual(await sessionArtifacts("hermes~leer"), []);
+  assert.deepEqual(await sessionArtifacts("hermes~gibtsnicht"), []);
 });
 
 test("opened again: nothing is read again; a changed session only that one", async () => {

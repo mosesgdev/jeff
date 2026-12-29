@@ -74,6 +74,17 @@ export function useProjects(area: string) {
   return area ? (hit ?? remembered(area) ?? null) : NONE;
 }
 
+/** The projects of several Bereiche at once (the navbar's menu, the tree): what is known now, loaded where it is missing. */
+export function useProjectsOf(areas: string[]): (area: string) => Project[] | null {
+  wire();
+  const [, setN] = useState(0);
+  useEffect(() => onProjects(() => setN((n) => n + 1)), []);
+  useEffect(() => {
+    for (const a of areas) if (a && !lists.has(a)) void load(a);
+  });
+  return (a) => (a ? (lists.get(a) ?? remembered(a))?.projects ?? null : null);
+}
+
 /** The same outside React (a session's menu, built on a click): what is known now (null while loading), and it
  *  asks the server once when the list is missing; `onProjects` says when it arrived. */
 export function projectsNow(area: string): List | null {
@@ -198,7 +209,7 @@ export function useCoordinator(area: string, project: string | null) {
 export const askCoordinator = (area: string, project: string, text: string, files?: unknown[]) => post<{ session: string }>("/api/projects/coordinator/send", { area, project, text, ...(files?.length ? { files } : {}) });
 export const removeWaiting = (id: string) => post<{ ok: boolean }>("/api/projects/coordinator/remove", { id });
 
-export { isActiveCoordinator } from "./coordinator.ts";
+export { coordinated, isActiveCoordinator } from "./coordinator.ts";
 
 /** A Claude artifact found in the answers of a project's sessions (server/projects/artifacts.ts): each once, with
  *  the session it came from; `at` its time (ms). */
@@ -217,5 +228,21 @@ export function useArtifacts(area: string, project: string | null, stamp = 0) {
       .catch(() => live && setList((x) => x ?? []));
     return () => void (live = false);
   }, [area, project, stamp]);
+  return list;
+}
+
+/** One session's own artifacts, newest first (not its Unter-Sessions'; also without a Bereich or project); null while
+ *  loading. `stamp` as above. */
+export function useSessionArtifacts(id: string | null, stamp = 0) {
+  const [list, setList] = useState<ProjectArtifact[] | null>(null);
+  useEffect(() => setList(null), [id]);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    get<{ artifacts: ProjectArtifact[] }>(`/api/projects/artifacts/session?id=${encodeURIComponent(id)}`)
+      .then((d) => live && setList(d.artifacts ?? []))
+      .catch(() => live && setList((x) => x ?? []));
+    return () => void (live = false);
+  }, [id, stamp]);
   return list;
 }

@@ -40,7 +40,9 @@ struct HomeView: View {
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
       .navigationDestination(for: MeetingRow.self) { MeetingView(meeting: $0) }
+      .navigationDestination(for: ProjectPlace.self) { ProjectPlaceView(place: $0) }
     }
+    .task(id: store.config?.areas.map(\.id)) { await store.loadAllProjects() }
     .task {
       // Debug builds only: open one session the way "Zuletzt" does (to compare the ways in on screenshots).
       #if DEBUG
@@ -63,6 +65,7 @@ struct HomeView: View {
       case .newSession:
         if let a = nav.target(known: { store.area($0) != nil }).area { path.append(Dest.newSession(a)) } else { path.append(Dest.newJeff) }
       case .ask: path.append(Dest.jeffAsk)
+      case .project(let p): path.append(p)
       }
     }
     // A tapped notice about a session: the shared session view, on top of the overview (back leads there).
@@ -396,6 +399,9 @@ struct JeffChatView: View {
   /// A new, empty conversation with Jeff without a Bereich (the plus menu's "Neue Session" under "Alle").
   var fresh = false
   @State private var actions = false
+  /// The sheet with this conversation's artifacts (UnterSessions.swift).
+  @State private var artifacts = false
+  @State private var toProject: ProjectPlace?
   @State private var justDone = false
   @State private var openKid: String?
   @State private var mockStep = 0
@@ -421,12 +427,21 @@ struct JeffChatView: View {
     }
     .chatHead {
       // The live Jeff (as on Home), in the floating head so it never scrolls; a tap makes him react.
-      ChatHeader(title: session?.title ?? "Jeff", subtitle: session.flatMap { store.place($0) }, avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session, onPill: session?.placedByJeff == true ? { actions = true } : nil) {
-        RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
+      let place = session.flatMap { ProjectPlace.of($0, store) }
+      ChatHeader(title: session?.title ?? "Jeff", subtitle: session.flatMap { store.place($0) }, avatar: AnyView(JeffAvatar(size: T.headerAvatar, mode: mode)), avatarRound: false, status: session.map { AnyView(StatusLabel(session: $0, quiet: true)) }, session: session,
+                 onPill: place.map { p in { toProject = p } } ?? (session?.placedByJeff == true ? { actions = true } : nil), pillHint: place?.label(store) ?? "Zuordnung ändern") {
+        HStack(spacing: T.gap) {
+          let arts = chat.sessionId.flatMap { store.sessionArtifacts[$0]?.count } ?? 0
+          if arts > 0 { UnterButton(kids: [], artifacts: arts) { artifacts = true } }
+          RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
+        }
       }
     }
     .navigationDestination(item: $openKid) { SessionView(id: $0) }
     .buzzChat()
+    .navigationDestination(item: $toProject) { ProjectPlaceView(place: $0) }
+    .sheet(isPresented: $artifacts) { if let id = chat.sessionId { UnterSheet(parentId: id, open: { _ in }, onlyArtifacts: true) } }
+    .task(id: "\(chat.sessionId ?? "")|\(session?.stateAt ?? 0)") { if let id = chat.sessionId { await store.loadSessionArtifacts(id) } }
     .sheet(isPresented: $actions) {
       ActionSheet(
         title: session?.harnessLabel,
@@ -466,6 +481,7 @@ struct JeffChatView: View {
     let run: (@escaping () async throws -> Void) -> Void = { f in Task { do { try await f() } catch { chat.error = error.localizedDescription } } }
     let rows = { (l: [Session]) in l.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id, store: store) } } }
     let all: [(String?, [SheetAction])] = [
+      (nil, session.flatMap { ProjectPlace.of($0, store) }.map { w in [SheetAction(icon: w.icon, label: w.label(store)) { toProject = w }] } ?? []),
       ("Projekt", session.map { SheetAction.projects($0, store, run: run) } ?? []),
       ("Bereich", session.map { SheetAction.areas($0, store, run: run) } ?? []),
       ("Gespräche", rows(earlier)), ("Ausgeblendet", rows(hidden)),

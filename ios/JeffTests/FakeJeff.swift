@@ -14,6 +14,7 @@ final class FakeJeff: @unchecked Sendable {
   private var closed = false
   private var held: [() -> Void]?
   private var marks: [String: Any] = [:]
+  private var gets: [String: Data] = [:]
   /// Open T3 streams and what a new one gets first.
   private var streams: [NWConnection] = []
   private var snapshot = Data(#"{"type":"snapshot","items":[]}"#.utf8)
@@ -39,6 +40,8 @@ final class FakeJeff: @unchecked Sendable {
 
   /// What the history holds from now on.
   func store(_ t: [[String: Any]]) { q.sync { turns = t } }
+  /// The answer to `GET path?query` (else `{"ok":true}`).
+  func get(_ path: String, _ json: [String: Any]) { let d = try! JSONSerialization.data(withJSONObject: json); q.sync { gets[path] = d } }
   /// This device is not paired: every request is refused.
   func shut(_ on: Bool) { q.sync { closed = on } }
   /// A POST whose path ends like this answers with that object.
@@ -96,9 +99,11 @@ final class FakeJeff: @unchecked Sendable {
     reply(c, 200, try! JSONSerialization.data(withJSONObject: ["items": marks]))
   }
   private func answer(_ c: NWConnection, _ line: String) {
+    let full = line.components(separatedBy: " ").last ?? ""
     let line = line.components(separatedBy: "?")[0] // the steps the phone asks for (`?steps=1`) are not told apart
     log.append(line)
     if closed { return reply(c, 403, Data(#"{"error":"refused (device)"}"#.utf8)) }
+    if line.hasPrefix("GET"), let d = gets[full] { return reply(c, 200, d) }
     if line.hasSuffix("/t3/events") {
       streams.append(c)
       c.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: ".utf8) + snapshot + Data("\n\n".utf8), completion: .idempotent)
