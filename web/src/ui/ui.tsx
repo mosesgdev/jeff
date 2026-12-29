@@ -143,7 +143,7 @@ export function Icon({ name, size = 16, stroke = 1.5, style }: { name: IconName;
 }
 
 /** A session that started as a call with Jeff (Session.call): the quiet phone before its title, the same in every list and
- *  in the session's head. The status stays the stronger sign (DESIGN.md "Anruf"). */
+ *  in the session's head. The status stays the stronger sign (DESIGN.md "Anruf-Zeichen"). */
 export const CallMark = ({ s, size = 13, tip }: { s?: { call?: boolean } | null; size?: number; tip?: boolean }) =>
   s?.call ? (
     <span className="rd-call" role="img" aria-label="Anruf" data-tip={tip ? "Als Anruf gestartet" : undefined}>

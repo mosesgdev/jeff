@@ -113,6 +113,15 @@ enum HomeStatus {
     return o
   }
 
+  /// Whether a session sits indented under its parent in one list (web nestedIn). A child stands under its parent
+  /// wherever that one is in the same list (`holds`), also from another project or Bereich (a call starts work
+  /// everywhere; Alex, 29 Dec); where the parent is not in the list, the child is a row of its own, so it never goes
+  /// missing in its own Bereich or project and is never in one list twice. A side question always belongs to its session.
+  static func nested(_ s: Session, under parent: Session?, holds: (Session) -> Bool = { _ in true }) -> Bool {
+    guard s.branch != true, let parent, parent.archived != true else { return false }
+    return s.side == true || holds(parent)
+  }
+
   /// A session's children as Home nests them (not a /branch copy, not archived), newest first.
   static func kids(of s: Session, in sessions: [Session]) -> [Session] {
     guard s.archived != true else { return [] }
@@ -141,7 +150,7 @@ enum HomeStatus {
   /// running ones). Groups with something waiting first, then by last activity.
   static func groups(_ sessions: [Session], areas: [Area], now: Double = now()) -> [HomeGroup] {
     let byId = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-    func nested(_ s: Session) -> Bool { guard s.branch != true, let p = s.parent, let ps = byId[p] else { return false }; return ps.archived != true }
+    func nested(_ s: Session) -> Bool { HomeStatus.nested(s, under: s.parent.flatMap { byId[$0] }) }
     var kidsOf: [String: [Session]] = [:]
     for s in sessions where s.archived != true && nested(s) { kidsOf[s.parent!, default: []].append(s) }
     var groups: [String: HomeGroup] = [:]

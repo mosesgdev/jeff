@@ -2292,6 +2292,10 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
   align-items: center;
   color: var(--ink3);
 }
+/* Jeff's rows part their columns by 12px; the phone belongs to the title: 8px, as in every other list. */
+.rd .jh-row > .rd-call {
+  margin-right: calc(-1 * var(--s1));
+}
 .rd .rd-btw-tag {
   flex: none;
   font-family: var(--f-mono);

@@ -269,6 +269,13 @@ leaves); a line that leaves fades first (150ms). Folded away, "Liste zeigen" car
 badge on the button's corner, so the head keeps its widths; also in its label: "Liste zeigen, 2 brauchen dich"); 0 shows no
 number, "Session einblenden" never has one. No counterpart on the iPhone (no side list; Home already lists what waits first).
 
+**Anruf-Zeichen (Alex, 29 Dec; `CallMark` in `ui/ui.tsx`, `Design/Chrome.swift` and the Mac launcher).** A call has a small
+outline phone right before its title, 8px from it, `--ink3`, in every list (Jeff's page, Bereich, project, tree, Braucht
+dich, Nebenbereich, search) and in the session's head; label "Anruf". The status glyph stays in front and keeps the
+colour: the phone never has one, no fill, no motion. No tab, group or text for calls. What came out of the call stands
+indented under it like every Unter-Session, also from another project or Bereich; in its own project it is a line of its
+own, and one list never shows it twice.
+
 **iPhone:** the same marks on the Bereich page and on Home: project app icons in the project colour, Unter-Sessions
 with the tree line, status as icon and word. The runner is the row's logo (T3's logo, Jeff's face), not the `T3` /
 `Hermes` badge: an iPhone row already has that icon, and badge plus logo plus "T3" in the meta line said it three times

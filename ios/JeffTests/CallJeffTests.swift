@@ -34,6 +34,7 @@ import XCTest
     XCTAssertTrue(b["area"] is NSNull)
     XCTAssertNil(b["project"])
     XCTAssertEqual(b["title"] as? String, "Gespräch mit Jeff")
+    XCTAssertEqual(b["call"] as? Bool, true, "the server keeps it as a call")
   }
 
   /// No link of the app starts a call: it has no URL scheme at all.

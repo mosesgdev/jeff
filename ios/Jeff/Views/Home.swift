@@ -261,6 +261,7 @@ struct HomeRowView: View {
       RunnerMark(t3: session.isT3, size: 18).treeAnchor()
     }
     if HomeStatus.btwTitle(session).btw { MiniTag(text: "btw") }
+    if session.call == true { CallMark() }
   }
 
   private var title: some View {

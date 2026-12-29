@@ -60,6 +60,22 @@ import XCTest
     XCTAssertEqual(groups("", "privat").flatMap(\.rows).map(\.id), ["fremd"])
   }
 
+  /// A call's Unter-Sessions: indented under it, also from another project or Bereich; where the call is not listed they
+  /// stand alone (HomeStatus.nested, the web's nestedIn).
+  func testCallKeepsItsChildren() {
+    let p = self.make(Project.self, ["id": "uhr", "area": "jeff", "name": "uhr", "path": "uhr", "updated": 1])
+    let list = [ses("ruf", ["call": true, "state": "running", "updatedAt": 5]), ses("k1", ["parent": "ruf", "project": "uhr", "state": "running", "updatedAt": 4]),
+                ses("k2", ["parent": "ruf", "area": "privat", "state": "running", "updatedAt": 3]), ses("k3", ["parent": "ruf", "updatedAt": 2])]
+    let rows = { (area: String) in PadList.groups(area: area, areas: ["jeff", "privat"], index: SessionIndex(list), sessions: list, projects: [p], now: 100).flatMap(\.rows) }
+    XCTAssertEqual(rows("jeff").map(\.id), ["ruf"]); XCTAssertEqual(rows("jeff")[0].kids.map(\.id), ["k1", "k2"])
+    XCTAssertEqual(rows("privat").map(\.id), ["k2"], "nicht verschwunden, wo der Anruf nicht steht")
+    XCTAssertEqual(rows("jeff")[0].session.call, true)
+    let call = list[0], kid = list[1]
+    XCTAssertTrue(HomeStatus.nested(kid, under: call)); XCTAssertFalse(HomeStatus.nested(kid, under: call) { $0.project == "uhr" })
+    XCTAssertFalse(HomeStatus.nested(kid, under: nil))
+    XCTAssertTrue(HomeStatus.nested(ses("s", ["parent": "ruf", "side": true]), under: call) { _ in false }, "eine Nebenfrage gehört immer zu ihrer Session")
+  }
+
   // MARK: Way between the layouts
 
   func testNavGoesOver() {
