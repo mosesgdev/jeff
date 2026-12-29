@@ -7,7 +7,7 @@
 // A widget also gets a lasting copy per session and path (keepWidget): Hermes often writes it into
 // ~/.hermes/cache/scratch, which drops what is unused for a day, and the chat should still show it later.
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, realpath, rename, rm, stat, statfs, utimes } from "node:fs/promises";
+import { copyFile, mkdir, realpath, rename, rm, stat, statfs, utimes, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
@@ -201,6 +201,16 @@ async function mentionedCopy(raw: string, real: string, type: string, session: s
 /** Where a file Alex attaches in Jeff lands, any size, streamed to disk: inside Hermes' cache, so Jeff
  *  (Hermes, same machine) reads it by path and the chat can show it through /api/media. */
 export const UPLOADS = join(HOME, ".hermes/cache/jeff-uploads");
+/** A sent file as a file: what joins a running turn goes by its path, only a message of its own can carry a picture. */
+export async function keepUpload(f: { name: string; data: string; path?: string; size?: number }): Promise<{ name: string; path?: string; size?: number }> {
+  if (f.path) return f;
+  await mkdir(UPLOADS, { recursive: true });
+  const name = f.name.replace(/[^\w.\- äöüÄÖÜß()]+/g, "_").replace(/^\.+/, "") || "Bild.jpg";
+  const bytes = Buffer.from(f.data, "base64");
+  const path = join(UPLOADS, `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}-${name}`);
+  await writeFile(path, bytes);
+  return { name, path, size: bytes.length };
+}
 
 /** Space Mini 1 keeps free for itself (Hermes, logs, builds); an upload never eats into it. */
 const RESERVE = 2 * 1024 ** 3;

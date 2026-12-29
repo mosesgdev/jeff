@@ -6,6 +6,8 @@
 // `command.dispatch` itself). A few commands have their own RPC in Desktop and are refused by the slash worker
 // (`unsupported_command`): /compress (/compact), /model and /stop. Jeff runs those like Desktop does.
 
+import { stopTurn } from "./liveTurn.ts";
+
 export type Rpc = (method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<any>;
 
 /** What a command came to: a calm line in the transcript (`note`), a turn to start (`send`: the model gets
@@ -121,8 +123,7 @@ async function run(rpc: Rpc, rt: string, typed: string, depth: number): Promise<
   if (name === "compress" || name === "compact") return compress(rpc, rt, arg);
   if (name === "model") return model(rpc, rt, arg);
   if (name === "stop") {
-    const r = await rpc("session.interrupt", { session_id: rt }, 30_000);
-    return { kind: "note", text: r?.status === "interrupted" || r?.interrupted ? "Gestoppt." : "Es lief nichts." };
+    return { kind: "note", text: (await stopTurn(rpc, rt)) === "stopped" ? "Gestoppt." : "Es lief nichts." };
   }
 
   let execErr: unknown = null;

@@ -68,6 +68,7 @@ W.jeff = (text: string) => {
 /** Jeff takes his time (`window.slow = true`): a turn runs until `window.finish(answer)`; what comes meanwhile is steered,
  *  or waits behind it (`window.queued`), as at Hermes. */
 const working = new Set<string>();
+if (new URLSearchParams(location.search).has("laeuft")) working.add("angebot"), Object.assign(sessions[0], { state: "running" });
 const queued: string[] = (W.queued = []);
 let wsEvent: (sid: string, type: string, payload: object) => void = () => {};
 W.finish = (text: string) => {
@@ -158,6 +159,9 @@ W.WebSocket = class {
     rpcs.push({ method: f.method, params: f.params });
     if (f.method === "session.resume") return say({ id: f.id, result: { session_id: f.params.session_id, messages: history[f.params.session_id] ?? [], running: working.has(f.params.session_id), execution_generation: 1 } });
     wsEvent = (sid, type, payload) => queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type, session_id: sid, payload } }) }));
+    // As Hermes: only with the running turn's generation.
+    if ((f.method === "session.steer" || f.method === "session.interrupt") && f.params.execution_generation !== 1) return say({ id: f.id, error: { message: "stale_generation" } });
+    if (f.method === "session.interrupt") return working.delete(f.params.session_id), say({ id: f.id, result: {} }), event("message.complete", { text: "" });
     if (f.method === "session.steer") return say({ id: f.id, result: working.has(f.params.session_id) ? { status: "queued" } : { status: "rejected", delivered: false } });
     if (f.method === "image.attach_bytes") return say({ id: f.id, result: { path: "/tmp/still.jpg" } });
     if (f.method === "prompt.submit") {

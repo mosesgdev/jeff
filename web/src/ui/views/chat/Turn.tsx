@@ -321,6 +321,7 @@ const STEER: Record<Steer, [string, string]> = {
   queued: ["Eingereiht", "Jeff antwortet darauf direkt nach dieser Antwort"],
   sent: ["Angekommen", "An die laufende Antwort übergeben"],
   failed: ["Nicht angekommen", "Senden fehlgeschlagen, bitte nochmal"],
+  unclear: ["Unklar", "Vielleicht angekommen: erst im Verlauf nachsehen, nicht gleich nochmal senden"],
 };
 export function SteerTag({ state }: { state: Steer }) {
   const [label, tip] = STEER[state];

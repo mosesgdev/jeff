@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { BAR, answers, live, open, phone, posts, say, serve, start } from "./telefon/page.ts";
+import { BAR, answers, browser, live, open, phone, posts, say, serve, start, url } from "./telefon/page.ts";
 
 serve("gespraech");
 
@@ -167,5 +167,32 @@ test("the line breaks: the next call goes on in the same session with its Unter-
   await say(p, "Und weiter?");
   await p.waitForFunction(() => (window as any).live.sent.at(-1)?.content === "Erledigt.");
   assert.equal((await posts(p, "/api/sessions/start")).length, 1, "no second session");
+  await p.close();
+});
+
+test("a session's field while Jeff works: words and a pasted picture go into the running turn, and stop ends it", async () => {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+  p.setDefaultTimeout(8000);
+  await p.goto(url + "?laeuft#" + encodeURIComponent("session:hermes~angebot"));
+  const field = p.locator("textarea").last();
+  await field.fill("Nimm Blau");
+  await field.press("Enter");
+  await p.getByText("Gelenkt").waitFor();
+  await field.evaluate((el) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "bild.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+  });
+  await p.waitForTimeout(300);
+  await field.fill("So wie hier");
+  await field.press("Enter");
+  await p.waitForFunction(() => (window as any).rpcs.filter((r: any) => r.method === "session.steer").length === 2);
+  const texts = await steered(p);
+  assert.equal(texts[0], "Nimm Blau");
+  assert.match(texts[1], /^So wie hier\n\n\[Angehängte Datei: bild\.png.* → \/tmp\/still\.jpg\]$/);
+  assert.deepEqual(await p.evaluate(() => (window as any).queued), [], "nothing waits behind the turn");
+  await p.getByRole("button", { name: "Stoppen" }).click();
+  await p.getByRole("button", { name: "Stoppen" }).waitFor({ state: "detached" });
+  assert.deepEqual(await p.evaluate(() => (window as any).rpcs.filter((r: any) => r.method === "session.interrupt").map((r: any) => r.params.execution_generation)), [1]);
   await p.close();
 });

@@ -1,5 +1,6 @@
 // Sessions are harness-neutral: a Hermes session and a T3 Code session look the same to the pages.
 // A harness is an adapter; nothing outside server/sessions/<harness>.ts may name harness types.
+import type { Steered } from "../../web/src/lib/liveTurn.ts";
 import type { SlashResult } from "../../web/src/lib/slash.ts";
 
 /** running = works without Alex; waiting = needs him (question, approval); replied = a turn ended with an
@@ -167,7 +168,10 @@ export interface Harness {
   /** `context`: the project's context block, once (hidden like the app note). The registry fills it in
    *  (server/sessions/index.ts withContext); undefined there means "look it up", null means "none". */
   send(native: string, text: string, area: string | null, files?: Upload[], context?: string | null): Promise<void>;
-  stop(native: string): Promise<void>;
+  /** "idle": nothing was running (Hermes says so). */
+  stop(native: string): Promise<void | "stopped" | "idle">;
+  /** Puts a message into the running turn, if one runs (Hermes; `text` is made only then). See web/src/lib/liveTurn.ts. */
+  steer?(native: string, text: () => string | Promise<string>): Promise<Steered>;
   /** Answers a waiting session: an approval (choice) or a question (text). */
   answer?(native: string, a: { choice?: string; text?: string }): Promise<void>;
   /** What a waiting session waits for, if the harness knows it. */

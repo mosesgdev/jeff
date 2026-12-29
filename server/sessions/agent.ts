@@ -14,7 +14,7 @@ import { allProjects, createProject, projectsOf, setClosed, type Project } from 
 import { reminderList, setReminder } from "../reminders/index.ts";
 import { agentChats, agentMessages, waChatsNow } from "../whatsapp/index.ts";
 import { ackWord, kb, onOutboxReport, outboxItem, outboxView, proposeSend, sendApproved } from "../whatsapp/outbox.ts";
-import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
+import { adoptHermes, archiveSession, byId, closeSession, deliver, markRunning, markSeen, moveSession, renameSession, reopenSession, sessionList, setSessionProject, startSession, stopSession } from "./index.ts";
 import { sessionKey, type SessionRecord } from "./types.ts";
 import { askOf, findAsks, type AskChat } from "../asks/store.ts";
 import { lastWord } from "../asks/index.ts";
@@ -130,12 +130,15 @@ async function sessionAction(ref: string, b: Record<string, unknown>) {
     case "close":
       if ((s0.state === "running" || s0.state === "waiting") && b.force !== true)
         throw new HttpError(409, s0.state === "running" ? `Session „${s0.title}“ arbeitet noch. Erst abwarten, oder force: true (dann wird sie gestoppt).` : `Session „${s0.title}“ wartet auf eine Antwort oder Freigabe. Erst beantworten, oder force: true.`);
-      return { ...brief(await closeSession(s0.id, { note: typeof b.note === "string" ? b.note : undefined })), say: `Session „${s0.title}“ ist erledigt.` };
+      return { ...brief(await closeSession(s0.id, { note: typeof b.note === "string" ? b.note : undefined, force: b.force === true })), say: `Session „${s0.title}“ ist erledigt.` };
     case "reopen":
       return { ...brief(reopenSession(s0.id)), say: `Session „${s0.title}“ ist wieder offen.` };
-    case "stop":
-      if (s0.state !== "running") return { ...brief(s0), say: `Session „${s0.title}“ läuft gerade nicht.` };
-      return { ...brief(await stopSession(s0.id)), say: `Session „${s0.title}“ ist gestoppt.` };
+    case "stop": {
+      // Hermes is asked itself: Jeff's own state may lag behind.
+      if (s0.state !== "running" && s0.harness !== "hermes") return { ...brief(s0), say: `Session „${s0.title}“ läuft gerade nicht.` };
+      const r = await stopSession(s0.id);
+      return { ...brief(r.session), say: r.idle ? `Session „${s0.title}“ läuft gerade nicht, es war nichts zu stoppen.` : `Session „${s0.title}“ ist gestoppt.` };
+    }
     case "seen":
       return { ...brief(markSeen(s0.id)), say: `Session „${s0.title}“ ist als gesehen markiert.` };
     default:
@@ -177,10 +180,10 @@ async function relay(caller: string, id: string, raw: unknown) {
   if (!target) throw new HttpError(404, `Session ${id} gibt es in Jeff nicht. Die Session-Id prüfen (jeff_sessions mit query).`);
   if (target.archived && !target.autoHidden && !target.ghost) throw new HttpError(409, `Session „${target.title}“ ist archiviert; keine Nachricht möglich.`);
   if (target.id === caller) throw new HttpError(400, "Das ist diese Session selbst.");
-  const { s, h } = byId(id);
-  await h.send(s.native, relayText(sessionList().find((x) => x.id === caller)?.title, text), s.area);
-  markRunning(s.id);
-  return { ok: true, relayed: true, id: s.id, title: s.title, note: "Nachricht mit Kopf zugestellt; die Antwort kommt nicht hierher." };
+  const { s } = byId(id);
+  const d = await deliver(s.id, relayText(sessionList().find((x) => x.id === caller)?.title, text));
+  if (d.delivery === "unclear") return { ok: false, id: s.id, title: s.title, ...d };
+  return { ok: true, relayed: true, id: s.id, title: s.title, ...d, note: "Nachricht mit Kopf zugestellt; die Antwort kommt nicht hierher." };
 }
 
 /** A chat for a send: a jid as it is, a phone number (digits) as its 1:1 chat, otherwise exactly one chat whose name
@@ -339,17 +342,17 @@ export function agentRoutes() {
     return { ...r0, due: due === null ? null : new Date(due).toISOString(), say: due === null ? "Erinnerung ist gelöscht." : `Ich erinnere dich ${when(due)}.` };
   });
 
-  /** Its own child: the child's next turn, the answer comes back (reportToParent). Any other session: a message
+  /** Into the running turn, or as the next message (deliver; `delivery` and `say` tell which).
+   *  Its own child: a follow-up, the answer comes back (reportToParent). Any other session: a message
    *  with the header "von Session <Titel>", no answer back (relay). */
   r("POST", "/api/agent/sessions/:id/send", async (req) => {
     const b = await req.body();
     const caller = callerOf(b.caller);
     const own = sessionList().find((x) => x.id === req.params.id)?.parent === caller;
     if (!own) return relay(caller, req.params.id, b.text);
-    const { s, h } = childOf(caller, req.params.id);
-    await h.send(s.native, need(b.text, "text"), s.area);
-    markRunning(s.id);
-    return { ok: true, id: s.id };
+    const { s } = childOf(caller, req.params.id);
+    const d = await deliver(s.id, need(b.text, "text"));
+    return { ok: d.delivery !== "unclear", id: s.id, ...d };
   });
 
   /** The orchestrator closes its own child after checking the result against its task (T3: settled in T3 too).
@@ -360,7 +363,7 @@ export function agentRoutes() {
     const { s } = childOf(callerOf(b.caller), req.params.id);
     if ((s.state === "running" || s.state === "waiting") && b.force !== true)
       throw new HttpError(409, s.state === "running" ? "Die Unter-Session arbeitet noch. Erst das Ergebnis abwarten (oder force: true, dann wird sie gestoppt)." : "Die Unter-Session wartet auf eine Frage oder Freigabe. Erst beantworten (oder force: true).");
-    return brief(await closeSession(s.id, { note: typeof b.note === "string" ? b.note : undefined }));
+    return brief(await closeSession(s.id, { note: typeof b.note === "string" ? b.note : undefined, force: b.force === true }));
   });
 
   /** The same message to a session the caller did not start, explicitly (older plugins call this after a 403).

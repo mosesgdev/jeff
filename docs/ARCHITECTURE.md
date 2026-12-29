@@ -309,7 +309,15 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   session the agent can find (`jeff_sessions` with `query`, `GET /api/agent/sessions?q=…|all=1`, not archived):
   its own child gets a follow-up whose answer comes back; any other session gets the text with the header
   `[von Session „<caller title>“]` as a normal message (web and iOS), the target is marked running. No parent
-  change and no report back. Unknown id 404, archived 409, the caller itself 400. `/relay` stays as the explicit
+  change and no report back. To a working Hermes session the message goes into the running turn, not behind it
+  (Alex, 29 Dec; `deliver` in `index.ts`): `web/src/lib/liveTurn.ts` reads the session (`session.resume`), then
+  `session.steer` with its `execution_generation`, once more when the turn changed. The answer's `delivery` is
+  `steered`, `next` (nothing ran, or T3: its next run) or `unclear` (line lost or timeout: `ok: false`, never sent
+  again by itself), with a German `say`. An open question or approval is not answered by it: the message is read in the
+  same turn afterwards (`asking: true`), the session keeps waiting. Reports to a parent, notes and outbox results stay
+  ordinary next messages. Alex's own words from the phone (`sendAsAlex`) and the page (`submit`) steer the same way,
+  files by their path. Stop (`stopTurn`, same file; button, `/stop`, tool, close with force) needs the generation
+  too: without it Hermes answers `stale_generation` and stops nothing. Nothing running is a success. Unknown id 404, archived 409, the caller itself 400. `/relay` stays as the explicit
   route for older plugins.
 - **Die ganze App steuern** (Alex, 20 Dec): what Alex can do in the app, an agent can do with a tool, through
   the same server functions as the app's routes. Status of any session (`GET /api/agent/sessions/:id`, `own`),

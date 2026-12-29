@@ -13,6 +13,7 @@ import { btwFrame } from "../../web/src/lib/btw.ts";
 import { isPlaceholder } from "./titles.ts";
 import { sessionKey, type Harness, type SessionRecord, type StartRequest, type Upload } from "./types.ts";
 import { publish } from "../core/live.ts";
+import { steerTurn, stopTurn, type LiveTurn } from "../../web/src/lib/liveTurn.ts";
 import { isSlash, plainOutput, runSlash, type SlashResult } from "../../web/src/lib/slash.ts";
 import { addNote } from "../hermes/commands.ts";
 import { approvalText } from "./approval.ts";
@@ -373,7 +374,22 @@ export class HermesHarness implements Harness {
     this.open.delete(native);
   }
 
+  /** The session as just read: its events come under this runtime id (it changes, e.g. when Hermes compacts). */
+  private seen(native: string, t: LiveTurn) {
+    this.runtime.set(t.rt, native);
+    this.stored.set(native, t.rt);
+  }
+
+  async steer(native: string, text: () => string | Promise<string>) {
+    const gw = gatewayClient(this.profile);
+    return steerTurn((m, p, t) => gw.rpc(m, p, t), native, text, { seen: (t) => this.seen(native, t) });
+  }
+
   async stop(native: string) {
-    await gatewayClient(this.profile).rpc("session.interrupt", { session_id: await this.runtimeId(native) });
+    const gw = gatewayClient(this.profile);
+    const r = await stopTurn((m, p, t) => gw.rpc(m, p, t), native, (t) => this.seen(native, t));
+    this.open.delete(native);
+    if (r === "idle") this.turning.delete(native), this.activity(native, null);
+    return r;
   }
 }

@@ -438,6 +438,12 @@ session, so while the session still works the side question starts fresh with th
 (`thread.fork` with `sideChat`, the same command as T3's "Side chat" button; `/branch` the same fork without it). Hermes'
 own `prompt.btw` (a one-off answer without a session) is not used.
 
+**Nachrichten an eine arbeitende Session** (Alex, 29 Dec: "Kann nicht sein, dass es in die Queue kommt"): what Alex or
+another session writes to a Hermes session that works goes into the running turn and is read after the current step,
+with pictures and files too; nothing waits behind the turn. It never answers an open question or approval. When nobody
+knows whether it arrived, Jeff says so and does not send it twice. Stoppen ends the turn on every device, or says why not.
+T3 sessions take a message as their next run.
+
 **Unter-Sessions.** A session can hand work to sub-sessions it starts (its orchestrator role); their
 results come back to it, not to Alex. Once the orchestrator has checked a result against its task and
 nothing is left to do or for Alex to decide, it closes the sub-session itself, the same as Alex's

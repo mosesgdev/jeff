@@ -10,6 +10,8 @@ import { reportSpoken } from "./voice.ts";
 import { useCallback, useSyncExternalStore } from "react";
 import { fileRef, isImageName, splitFileRefs } from "./fileref.ts";
 import { isSlash, plainOutput, runSlash, withNotes, type SlashCommand, type SlashNote } from "./slash.ts";
+import { steerTurn, stopTurn, type LiveTurn } from "./liveTurn.ts";
+import { upload } from "./attach.ts";
 import { argsContext, detail } from "./toolText.ts";
 import { sentParts } from "./appNote.ts";
 import { withOrigin } from "./voiceOrigin.ts";
@@ -114,7 +116,7 @@ export type ThinkPart = { t: "think"; text: string; start?: number; end?: number
 /** `at`: when the agent said it (ms), only where the source knows. */
 export type Part = { t: "text"; text: string; at?: number } | ThinkPart | ToolPart;
 /** What Hermes did with a message sent while a turn ran. */
-export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed";
+export type Steer = "sending" | "steered" | "redirected" | "queued" | "sent" | "failed" | "unclear";
 export type ChatFile = { name: string; url?: string; size?: number; path?: string };
 export type ChatMsg = {
   role: "user" | "assistant" | "note";
@@ -472,6 +474,20 @@ async function runCommand(sid: string, typed: string): Promise<string | void> {
   if (r.kind === "prefill") return r.message;
 }
 
+/** The session as just read (lib/liveTurn.ts): the ids its events and the next call use. */
+function sawTurn(sid: string, t: LiveTurn) {
+  runtimeOf.set(sid, t.rt);
+  storedOf.set(t.rt, sid);
+  if (t.gen !== null) generation.set(sid, t.gen);
+}
+
+/** An inline picture as a file on the server (lib/attach.ts); one that is there already stays. */
+async function asFile(a: Attachment): Promise<Attachment> {
+  if (a.path) return a;
+  const [head, data] = a.url.split(",", 2);
+  return upload(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: head.slice(5).split(";")[0] }), a.name);
+}
+
 /** `model`: what Hermes gets instead of `text` (a command's expanded message); the transcript shows `text`. */
 async function submit(sid: string, text: string, atts: Attachment[] = [], model?: string, context?: string) {
   const c = chat(sid);
@@ -489,21 +505,18 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
   try {
     const rt = await runtime(sid);
     const g = gatewayFor(c.profile);
-    // Mid-turn text steers the running turn (it needs the turn's generation); otherwise, and with
-    // attachments, prompt.submit: Hermes queues, steers or redirects it by its busy rule.
+    // What Alex writes while Jeff works goes into the running turn (lib/liveTurn.ts), files by their path; only when
+    // nothing took it does it go as a message of its own (Hermes queues that behind the turn).
     const gen = generation.get(sid);
-    if (busy && !atts.length && typeof gen === "number") {
-      try {
-        const r = await g.rpc<any>("session.steer", { session_id: rt, text: withOrigin(model ?? text, context), execution_generation: gen, ...command }, 30_000);
-        // session.steer answers "queued" when it took the text into the running turn (Jeff reads it after
-        // the current step), so it is a steer, not a message waiting for the next turn. "rejected": nothing
-        // live could take it; only with delivered: false may it go in again as the next prompt below (a
-        // live agent's rejection can follow delivery, so resending would duplicate it).
-        if (r?.status !== "rejected") return mark("steered");
-        if (r?.delivered !== false) return mark("failed");
-      } catch {
-        /* the turn moved on: submit instead */
-      }
+    if (busy) {
+      const words = async () => {
+        const refs = (await Promise.all(atts.map((a) => asFile(a).catch((e) => (a.optional ? null : Promise.reject(e)))))).filter((a) => a !== null).map(fileRef);
+        return withOrigin(refs.length ? `${(model ?? text).trim() || ATTACHMENT_ONLY}\n\n${refs.join("\n")}` : (model ?? text), context);
+      };
+      const first = typeof gen === "number" ? { rt, running: true, gen, asking: false } : undefined;
+      const r = await steerTurn((m, p, t) => g.rpc(m, p, t), sid, words, { first, extra: command, seen: (t) => sawTurn(sid, t) });
+      if (r.status === "steered") return mark("steered");
+      if (r.status === "unclear") return mark("unclear");
     }
     const { imgs, refs } = atts.length ? await stage(sid, rt, atts) : { imgs: [], refs: [] };
     const words = (model ?? text).trim() || ATTACHMENT_ONLY;
@@ -519,10 +532,17 @@ async function submit(sid: string, text: string, atts: Attachment[] = [], model?
 }
 
 export async function stopChat(sid: string) {
-  const rt = runtimeOf.get(sid);
-  if (rt) await gatewayFor(chat(sid).profile).rpc("session.interrupt", { session_id: rt }).catch(() => {});
+  const g = gatewayFor(chat(sid).profile);
+  let r: "stopped" | "idle";
+  try {
+    r = await stopTurn((m, p, t) => g.rpc(m, p, t), sid, (t) => sawTurn(sid, t));
+  } catch (e: any) {
+    return set(sid, { error: `Nicht gestoppt: ${plainError(String(e.message ?? e))}` });
+  }
   sentNow.delete(sid);
   tellTurn(sid, { stopped: true });
+  // Nothing was running: show what Hermes has.
+  if (r === "idle") await load(sid, chat(sid).profile).catch(() => {});
 }
 
 /** Answers a question (text; "" skips it) or an approval (once / session / deny). */

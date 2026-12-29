@@ -32,10 +32,11 @@ import { addNote, notesOf, withNotes } from "../hermes/commands.ts";
 import type { OriginInfo, OriginTurn } from "../../web/src/lib/voiceOrigin.ts";
 import { openerFor, openerText } from "../hermes/openers.ts";
 import { isSlash } from "../../web/src/lib/slash.ts";
-import { onContextDue, stripNote, type Carried } from "../hermes/note.ts";
+import { unsure } from "../../web/src/lib/liveTurn.ts";
+import { NOTE_MARKER, onContextDue, stripNote, type Carried } from "../hermes/note.ts";
 import { turnsOf, type Turn as PhoneTurn } from "../hermes/turns.ts";
-import { keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
-import { splitFileRefs } from "../../web/src/lib/fileref.ts";
+import { keepUpload, keepWidgets, setAnswerSource, UPLOADS } from "../hermes/media.ts";
+import { fileRef, splitFileRefs } from "../../web/src/lib/fileref.ts";
 import { isPlaceholder, modelTitle, rankOf, titleSourceOf } from "./titles.ts";
 import { sideTitle } from "../../web/src/lib/btw.ts";
 import { activeProjectOf, projectBrief, projectOf, type Project } from "../projects/index.ts";
@@ -1252,12 +1253,18 @@ export function backfillTitles(plan: { id: string; old: string; title: string }[
  *  too. Alex's "Erledigt" and an orchestrator closing its own child (agent.ts) both go through here. With
  *  unlessAsking it stays open while its last answer asks Alex something. `note`: a short reason, shown as the
  *  session's status line (a later T3 status refresh may replace it with the PR line again). */
-export async function closeSession(id: string, o: { unlessAsking?: boolean; note?: string } = {}) {
+export async function closeSession(id: string, o: { unlessAsking?: boolean; note?: string; force?: boolean } = {}) {
   const { s, h } = byId(id);
   if (staysOpen(s, !!o.unlessAsking)) return s;
   // "Erledigt" on a Wegwerf-Chat is its "Beenden": put away, a running answer is not stopped.
   if (s.ghost && !s.side) return endGhost(id);
-  if (s.state === "running") await h.stop(s.native).catch(() => {});
+  // `force`: a Hermes turn that waits for an answer is stopped too, and one that cannot be stopped stays open.
+  const hard = !!o.force && s.harness === "hermes";
+  if (s.state === "running" || (hard && s.state === "waiting"))
+    await h.stop(s.native).catch((e: Error) => {
+      if (hard) throw stopFailed(s, e);
+      console.warn(`[sessions] close ${s.id}: stop failed: ${e.message}`);
+    });
   const note = o.note?.trim().replace(/\s+/g, " ").slice(0, 200);
   update(s.harness, s.native, { state: "done", closedAt: Date.now(), ...(note ? { note } : {}) });
   mirror(s, { type: "settle" });
@@ -1326,18 +1333,74 @@ export function alexWrote(id: string, turn: boolean, text?: string) {
 /** A turn Alex stopped: no answer comes. Back to replied, the answer he read before writing stays read. */
 function stopped(id: string) {
   const s = file.value.sessions[id];
-  if (s?.state === "running" && !s.heldByWorkers) update(s.harness, s.native, { state: "replied", ...(s.wrote ? {} : { keepRead: s.readStateAt != null }) });
+  if (s && ((s.state === "running" && !s.heldByWorkers) || (s.state === "waiting" && s.harness === "hermes"))) update(s.harness, s.native, { state: "replied", ...(s.wrote ? {} : { keepRead: s.readStateAt != null }) });
 }
 
-/** Stops the running turn. */
+const stopFailed = (s: SessionRecord, e: Error) => (e instanceof HttpError ? e : new HttpError(502, `„${s.title}“ ist nicht gestoppt: ${e.message}`));
+
+/** Stops the running turn. `idle`: nothing was running, which is fine too. */
 export async function stopSession(id: string) {
   const { s, h } = byId(id);
-  await h.stop(s.native);
+  const r = await h.stop(s.native).catch((e: Error) => Promise.reject(stopFailed(s, e)));
   stopped(s.id);
-  return file.value.sessions[s.id];
+  return { session: file.value.sessions[s.id], idle: r === "idle" };
 }
 
-/** A message as Alex's own (the app's send): a slash command runs as a command, anything else starts a turn. */
+/** Nobody knows whether the message arrived: it never goes again by itself. */
+const UNCLEAR = "Unklar, ob die Nachricht angekommen ist: Hermes hat nicht rechtzeitig geantwortet. Bitte erst im Verlauf nachsehen, nicht gleich nochmal senden.";
+
+export type Delivery = "steered" | "next" | "unclear";
+/** An agent's message into a session: into the running turn when one runs (Hermes), else as its next message (Alex,
+ *  29 Dec: never behind a working turn). `asking`: the session waits for an answer or approval; the message does not
+ *  answer it and is read afterwards. Reports and notes from Jeff do not come this way (tellSession, reportToParent). */
+export async function deliver(id: string, text: string): Promise<{ delivery: Delivery; asking: boolean; say: string }> {
+  const { s, h } = byId(id);
+  const was = s.state;
+  let asking = was === "waiting";
+  if (h.steer) {
+    const r = await h.steer(s.native, () => text).catch((e: Error) => Promise.reject(new HttpError(502, `Nichts gesendet, Hermes hat „${s.title}“ nicht geöffnet: ${e.message}`)));
+    asking = r.asking;
+    if (r.status === "unclear") return { delivery: "unclear", asking, say: UNCLEAR };
+    if (r.status === "steered") {
+      // A turn known to run stays as it is: when it ended just now, its answer counts.
+      if (was !== "running" && !asking) markRunning(s.id);
+      return { delivery: "steered", asking, say: asking ? `„${s.title}“ wartet gerade auf eine Antwort oder Freigabe. Die Nachricht beantwortet sie nicht, sie wird danach im selben Zug gelesen.` : `Eingesteuert: „${s.title}“ liest die Nachricht nach dem aktuellen Schritt.` };
+    }
+  }
+  try {
+    await h.send(s.native, text, s.area);
+  } catch (e) {
+    if (h.steer && unsure(e)) return { delivery: "unclear", asking, say: UNCLEAR };
+    throw e;
+  }
+  if (!(h.steer && asking)) markRunning(s.id);
+  return { delivery: "next", asking, say: was === "running" && !h.steer ? `„${s.title}“ arbeitet noch und bekommt das als nächste Nachricht, sobald der Zug fertig ist.` : `„${s.title}“ hat das als nächste Nachricht bekommen.` };
+}
+
+/** Alex's message into the running turn, if one runs. Files go by their path. */
+async function steerOwn(h: Harness, s: SessionRecord, text: string, files: Upload[]) {
+  if (!h.steer) return null;
+  let c: Carried | null = null;
+  const words = async () => {
+    const refs: string[] = [];
+    for (const f of files) {
+      const k = await keepUpload(f).catch((e) => (f.optional ? null : Promise.reject(e)));
+      if (k) refs.push(fileRef(k));
+    }
+    try {
+      c = takeContext(s, text, { alex: true, steer: true });
+    } catch (e) {
+      console.warn(`[sessions] context ${s.id}: ${(e as Error).message}`); // the vault never stops a message
+    }
+    return (refs.length ? `${text.trim() || ATTACHMENT_ONLY}\n\n${refs.join("\n")}` : text) + (c ? NOTE_MARKER + c.text : "");
+  };
+  const r = await h.steer(s.native, words);
+  if (r.status !== "steered") (c as Carried | null)?.undo();
+  return r;
+}
+
+/** A message as Alex's own (the app's send): a slash command runs as a command, anything else joins the running turn or
+ *  starts one. */
 export async function sendAsAlex(id: string, text: string, files: Upload[] = [], voice = false) {
   const { s, h } = byId(id);
   const command = (h as Harness).command?.bind(h);
@@ -1346,8 +1409,11 @@ export async function sendAsAlex(id: string, text: string, files: Upload[] = [],
     alexWrote(s.id, r.kind === "send");
     return { ok: true, slash: r.kind === "send" ? { kind: "send" as const, display: r.display } : r };
   }
-  await sendOwn(h, s, text, files);
-  alexWrote(s.id, true, text);
+  const r = await steerOwn(h, s, text, files);
+  if (r?.status === "unclear") throw new HttpError(504, UNCLEAR);
+  if (r?.status !== "steered") await sendOwn(h, s, text, files).catch((e) => Promise.reject(h.steer && unsure(e) ? new HttpError(504, UNCLEAR) : e));
+  // An open question stays open: a message does not answer it.
+  alexWrote(s.id, !r?.asking, text);
   if (voice) markVoice(s.id, text);
   return { ok: true };
 }
@@ -1549,7 +1615,7 @@ export function sessionRoutes() {
   /** "Als ungelesen markieren": back into the Eingang, "neu" again. */
   route("POST", "/api/sessions/:id/unread", async (req) => markUnread(req.params.id));
 
-  route("POST", "/api/sessions/:id/stop", async (req) => (await stopSession(req.params.id), { ok: true }));
+  route("POST", "/api/sessions/:id/stop", async (req) => ({ ok: true, idle: (await stopSession(req.params.id)).idle }));
 
   /** Puts a session under another one (its orchestrator), or takes it out again ({ parent: null }). */
   route("POST", "/api/sessions/:id/parent", async (req) => {
