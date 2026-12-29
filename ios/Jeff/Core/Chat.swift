@@ -148,10 +148,18 @@ final class Chat {
 
   /// GPT Live hands Alex's words to Jeff here (the same session as this chat) and waits for his answer:
   /// his last answer in full, his question, or the failure (web: waitAnswer in lib/sessions.ts).
-  func ask(_ text: String, still: Upload? = nil, store: Store) async throws -> String {
+  /// `more`: his last sentence goes on. While Jeff works the words reach him in that turn (CallAdd).
+  func ask(_ text: String, still: Upload? = nil, more: Bool = false, store: Store) async throws -> String {
     let t0 = Date.now.timeIntervalSince1970 * 1000
+    try await calls.run { try await self.hand(text, still: still, more: more, store: store) }
+    guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
+    return try await Chat.answer(id, since: t0, store: store) { await self.reload(store) }
+  }
+
+  private func hand(_ text: String, still: Upload?, more: Bool, store: Store) async throws {
     // Spoken: the server counts it, and a session Alex mostly spoke shows up in Meetings (server/meetings/talk.ts).
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
+      if try await CallAdd.send(s, text, more ? [] : Chat.files(still, for: s)) { return }
       try await store.send(s, text, files: Chat.files(still, for: s), voice: true)
     } else {
       // Starting the chat: the spoken words show at once (as a typed first message does in send).
@@ -160,9 +168,8 @@ final class Chat {
       do { try await start(["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": text, "files": files.map(\.json), "voice": true], store) }
       catch { opener = nil; throw error }
     }
-    guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
-    return try await Chat.answer(id, since: t0, store: store) { await self.reload(store) }
   }
+  @ObservationIgnored private let calls = InOrder()
 
   /// Waits for Jeff's turn after Alex spoke at `since` (ms): his last answer in full, his question, or the failure.
   static func answer(_ id: String, since t0: Double, store: Store, answered: () async -> Void = {}) async throws -> String {
@@ -232,7 +239,7 @@ extension GPTLive {
     #endif
     guard !inCall else { return }
     NewTalk.last = talk
-    Task { await start(context: context, stand: .of(store, since: since) { talk.sessionId }) { text, still in try await talk.ask(text, still: still, store: store) } }
+    Task { await start(context: context, stand: .of(store, since: since) { talk.sessionId }) { text, still, more in try await talk.ask(text, still: still, more: more, store: store) } }
   }
 }
 
@@ -256,12 +263,17 @@ extension GPTLive {
   /// Sends a later turn (replaced in tests).
   let send: @MainActor (Session, String, [Upload], Store) async throws -> Void
 
+  /// Into the running turn; false: it goes as the next message (replaced in tests).
+  let add: @MainActor (Session, String, [Upload]) async throws -> Bool
+  private let calls = InOrder()
+
   init(target: NewTarget,
        start: @escaping @MainActor ([String: any Sendable]) async throws -> Session = { body in
          try JSONDecoder().decode(Session.self, from: try await API.post("/api/sessions/start", body))
        },
-       send: @escaping @MainActor (Session, String, [Upload], Store) async throws -> Void = { s, t, f, store in try await store.send(s, t, files: f, voice: true) }) {
-    self.target = target; self.start = start; self.send = send
+       send: @escaping @MainActor (Session, String, [Upload], Store) async throws -> Void = { s, t, f, store in try await store.send(s, t, files: f, voice: true) },
+       add: @escaping @MainActor (Session, String, [Upload]) async throws -> Bool = { s, t, f in try await CallAdd.send(s, t, f) }) {
+    self.target = target; self.start = start; self.send = send; self.add = add
   }
 
   /// The start's body: the place, Alex's first words, spoken.
@@ -281,16 +293,20 @@ extension GPTLive {
   }
 
   /// Hands Alex's words to Jeff (the first ones start the session) and waits for his answer.
-  func ask(_ text: String, still: Upload? = nil, store: Store) async throws -> String {
+  func ask(_ text: String, still: Upload? = nil, more: Bool = false, store: Store) async throws -> String {
     let t0 = Date.now.timeIntervalSince1970 * 1000
-    try await hand(text, still: still, store: store)
+    try await hand(text, still: still, more: more, store: store)
     guard let id = sessionId else { throw APIError(message: "Keine Session für Jeff.") }
     return try await Chat.answer(id, since: t0, store: store)
   }
 
   /// The handing over alone (tests check where it goes).
-  func hand(_ text: String, still: Upload? = nil, store: Store) async throws {
+  func hand(_ text: String, still: Upload? = nil, more: Bool = false, store: Store) async throws {
+    try await calls.run { try await self.go(text, still: still, more: more, store: store) }
+  }
+  private func go(_ text: String, still: Upload?, more: Bool, store: Store) async throws {
     if let id = sessionId, let s = store.sessions.first(where: { $0.id == id }) {
+      if CallAdd.fits(s), try await add(s, text, more ? [] : Chat.files(still, for: s)) { return }
       try await send(s, text, Chat.files(still, for: s), store)
     } else {
       let at = Date().timeIntervalSince1970 * 1000

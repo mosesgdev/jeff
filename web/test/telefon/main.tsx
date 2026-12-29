@@ -46,6 +46,21 @@ W.jeff = (text: string) => {
   change(s, { state: "running", stateAt: Date.now() });
   setTimeout(() => change(s, { state: "replied", stateAt: Date.now(), preview: text, answer: text }), 80);
 };
+/** Jeff takes his time (`window.slow = true`): a turn runs until `window.finish(answer)`; what comes meanwhile is steered,
+ *  or waits behind it (`window.queued`), as at Hermes. */
+const working = new Set<string>();
+const queued: string[] = (W.queued = []);
+let wsEvent: (sid: string, type: string, payload: object) => void = () => {};
+W.finish = (text: string) => {
+  for (const id of [...working]) {
+    working.delete(id);
+    W.answer = text;
+    history[id] = [...(history[id] ?? []).filter((m) => m.role === "user"), { role: "assistant", content: text, timestamp: Date.now() / 1000 }];
+    wsEvent(id, "message.delta", { text });
+    wsEvent(id, "message.complete", { text });
+    change(sessions.find((s) => s.native === id), { state: "replied", stateAt: Date.now(), preview: text, answer: text });
+  }
+};
 const people = { a: { name: "Mara", bot: false } };
 const chan = { id: "ch-allgemein", name: "allgemein", dm: false, priv: false, member: true, members: ["a"], role: "member", lastAt: T / 1000, area: null, unread: 0 };
 const GET: Record<string, () => unknown> = {
@@ -79,7 +94,7 @@ window.fetch = async (input: any, init?: RequestInit) => {
   if ((init?.method ?? "GET") === "GET") {
     const f = GET[p];
     const m = /^\/api\/sessions\/([^/]+)\/messages$/.exec(p);
-    return f ? answer(f()) : m ? answer({ messages: [{ role: "assistant", text: "Erledigt." }] }) : answer({ error: "gibt es hier nicht" }, 404);
+    return f ? answer(f()) : m ? answer({ messages: [{ role: "assistant", text: W.answer ?? "Erledigt." }] }) : answer({ error: "gibt es hier nicht" }, 404);
   }
   posts.push({ path: p, body });
   if (p === "/api/voice/live") {
@@ -93,7 +108,8 @@ window.fetch = async (input: any, init?: RequestInit) => {
     const s = ses(id, body.title, body.area ?? null, body.project ?? null, 0, { state: "running", stateAt: Date.now(), voiceFrom: body.voiceFrom ?? null, titleSource: body.titleSource, readStateAt: undefined });
     history[id] = [{ role: "user", content: body.prompt, timestamp: Date.now() / 1000 }, { role: "assistant", content: "Erledigt.", timestamp: Date.now() / 1000 }];
     sessions = [s, ...sessions];
-    reply(s);
+    if (W.slow) history[id].pop(), working.add(id);
+    else reply(s);
     return answer({ ...s });
   }
   const one = /^\/api\/sessions\/([^/]+)\/(\w+)$/.exec(p);
@@ -117,9 +133,12 @@ W.WebSocket = class {
     const say = (o: object) => queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ jsonrpc: "2.0", ...o }) }));
     const event = (type: string, payload: object) => say({ method: "event", params: { type, session_id: f.params.session_id, payload } });
     rpcs.push({ method: f.method, params: f.params });
-    if (f.method === "session.resume") return say({ id: f.id, result: { session_id: f.params.session_id, messages: history[f.params.session_id] ?? [], running: false } });
+    if (f.method === "session.resume") return say({ id: f.id, result: { session_id: f.params.session_id, messages: history[f.params.session_id] ?? [], running: working.has(f.params.session_id), execution_generation: 1 } });
+    wsEvent = (sid, type, payload) => queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type, session_id: sid, payload } }) }));
+    if (f.method === "session.steer") return say({ id: f.id, result: working.has(f.params.session_id) ? { status: "queued" } : { status: "rejected", delivered: false } });
     if (f.method === "image.attach_bytes") return say({ id: f.id, result: { path: "/tmp/still.jpg" } });
     if (f.method === "prompt.submit") {
+      if (working.has(f.params.session_id)) return queued.push(f.params.text), say({ id: f.id, result: { status: "queued" } });
       say({ id: f.id, result: { status: "started" } });
       return void setTimeout(() => (event("message.start", {}), event("message.delta", { text: "Erledigt." }), event("message.complete", { text: "Erledigt." })), 60);
     }
