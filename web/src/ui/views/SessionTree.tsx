@@ -191,7 +191,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
         if (scope)
           return (
             <section key={key} className="st-a st-scoped" aria-label={a.name} data-scope={key}>
-              <AreaBody scoped area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
+              <AreaBody scoped area={a} rows={act} done={mine.filter((r) => !act.includes(r)).sort((x, y) => activeOf(y.s) - activeOf(x.s))} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
             </section>
           );
         const isOpen = peek ? peek.area === a.id : activeArea === a.id;
@@ -213,7 +213,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
         return (
           <section key={key} className="st-a st-card" aria-label={a.name} data-active="">
             {head}
-            <AreaBody area={a} rows={act} done={mine.length - act.length} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
+            <AreaBody area={a} rows={act} done={mine.filter((r) => !act.includes(r)).sort((x, y) => activeOf(y.s) - activeOf(x.s))} activeProject={peek?.project ?? (activeArea === a.id ? activeProject : null)} onPeek={(p) => setPeek({ area: a.id, project: p })} arrange={arrange} tree={tree} sum={sum} onNew={onNew} onProject={onProject} here={project && project.area === a.id ? project.id : null} coords={coordinated(projectsOf(a.id))} stateOf={coordKind} />
           </section>
         );
       })}
@@ -222,14 +222,17 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, on
   );
 }
 
+/** "N erledigt" opens this many right there, the newest first (Alex, 29 Dec), and more on a click. */
+const DONE = 10;
 /** The look that shows no project: every line folded. */
 const FOLDED = "\u0000";
 
 type Arrange = ReturnType<typeof useHeldOrder>;
 type Row = { s: Session; kind: HomeKind };
 
-function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew, onProject, here, coords, stateOf }: { onProject?: Props["onProject"]; here: string | null; coords: Project[]; stateOf: (area: string, p: Project) => HomeKind | null; scoped?: boolean; area: AreaLook; rows: Row[]; done: number; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
+function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tree, sum, onNew, onProject, here, coords, stateOf }: { onProject?: Props["onProject"]; here: string | null; coords: Project[]; stateOf: (area: string, p: Project) => HomeKind | null; scoped?: boolean; area: AreaLook; rows: Row[]; done: Row[]; activeProject: string | null; onPeek: (p: string) => void; arrange: Arrange; tree: (s: Session, k: HomeKind) => React.ReactNode; sum: (rs: Row[]) => { need: number; run: number }; onNew: Props["onNew"] }) {
   const pj = useProjects(area.id);
+  const [doneN, setDoneN] = useState(0);
   const key = area.id || "-";
   const name = (id: string) => pj?.projects.find((p) => p.id === id)?.name ?? id.replace(/[-_]+/g, " ");
   const byP = new Map<string, Row[]>();
@@ -280,9 +283,15 @@ function AreaBody({ scoped, area, rows, done, activeProject, onPeek, arrange, tr
         );
       })}
       {!rows.length && !groups.length && <p className="st-e">Gerade nichts offen.</p>}
-      {done > 0 && (
-        <button type="button" className="st-done" onClick={() => onNew(area.id)}>
-          {done} erledigt
+      {done.length > 0 && (
+        <button type="button" className="st-done" aria-expanded={doneN > 0} onClick={() => setDoneN(doneN ? 0 : DONE)}>
+          {done.length} erledigt
+        </button>
+      )}
+      {doneN > 0 && <div className="st-ss st-dones">{done.slice(0, doneN).map((r) => tree(r.s, r.kind))}</div>}
+      {doneN > 0 && done.length > doneN && (
+        <button type="button" className="st-done" onClick={() => setDoneN(doneN + 5 * DONE)}>
+          Weitere {Math.min(done.length - doneN, 5 * DONE)} zeigen
         </button>
       )}
     </div>

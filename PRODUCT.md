@@ -270,7 +270,10 @@ in a session's start context. "Session direkt starten" (the "…") shows the pro
 is never a row of its own and never "läuft" just because its sessions work; the Bereich's project row says
 "Koordinator" quietly. **One click there and back (Alex, 29 Dec):** the project's name in the session list, the project
 in a session's head and the coordinators in "Bereich wählen" (under their Bereich, all Bereiche) open the conversation;
-a project without a coordinator opens its page. Coming from a session, the head, Esc and Zurück lead back to it. The
+a project without a coordinator opens its page. Coming from a session, the head, Esc and Zurück lead back to it.
+A session opened from the coordinator keeps the project in its address (`bereich:<area>/<project>|<id>`): its head ("Koordinator …") and Esc
+lead back to the coordinator. The settings' back button and Esc lead to the project. The coordinator's conversation opens in its
+own view on every way (list, notice, "Gestartet von", link, reload), never as a plain session. The
 address says it: `bereich:<area>/<project>|koordinator` keeps the Bereich's list beside it. A project's own view offers it in one quiet line once three sessions or more are in it.
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
 the two tabs as their own views; a tap on a coordinated project opens the conversation, its head pill the project's page.

@@ -34,6 +34,7 @@ if (wege)
     ses("regale", "Regale zählen", "nord", "lager", 70),
     ses("unter", "Regalplan prüfen", "nord", "lager", 71, { parent: "hermes~regale", state: "running" }),
     ses("lose", "Ohne Projekt gefragt", "nord", null, 75),
+    ses("fertig", "Einladung verschickt", "nord", "lager", 300, { closedAt: T - 300 * 60_000 }),
     ses("frei", "Ohne Bereich gefragt", null, null, 80),
   );
 const history: Record<string, any[]> = {

@@ -6,12 +6,19 @@ import { Icon, Swatch } from "../ui.tsx";
 export type From = { title: string; run: () => void };
 
 /** The way back in a project's head: to the session he came from (Alex, 29 Dec), else to the Bereich. */
-export function ProjectBack({ area, from, onBack }: { area: AreaLook; from?: From | null; onBack: () => void }) {
+export function ProjectBack({ area, from, onBack, project }: { /** the project's settings: back leads to the project */ project?: string; area: AreaLook; from?: From | null; onBack: () => void }) {
   if (from)
     return (
       <button type="button" className="rd-back" onClick={from.run} aria-label={`Zurück zur Session ${from.title}`} data-tip={`Zurück zur Session „${from.title}“`}>
         <Icon name="left" size={14} />
         <span className="rd-tr">{from.title}</span>
+      </button>
+    );
+  if (project)
+    return (
+      <button type="button" className="rd-back" onClick={onBack} aria-label={`Zurück zu ${project}`} data-tip={`Zurück zu ${project}`}>
+        <Icon name="left" size={14} />
+        <span className="rd-tr">Projekt</span>
       </button>
     );
   return (
