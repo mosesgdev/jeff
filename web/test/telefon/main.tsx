@@ -18,6 +18,24 @@ let sessions: any[] = [
   ses("planung", "Planung für die Messe", "nord", "messe", 50),
   ses("ablage", "Ablage aufräumen", "sued", null, 200),
 ];
+// `?wege` (web/test/wege.browser.test.ts): projects with and without a coordinator, in two Bereiche; one Bereich has none.
+const wege = new URLSearchParams(location.search).has("wege");
+const proj = (id: string, a: string, name: string, more: object = {}) => ({ id, area: a, name, path: `${a}/projekte/${id}`, aliases: [], people: [], updated: T, closed: null, ...more });
+const projects: Record<string, any[]> = {
+  nord: [proj("messe", "nord", "Messe", { coordinator: true, parallel: 3 }), proj("lager", "nord", "Lager"), proj("altbau", "nord", "Altbau", { coordinator: true, closed: T })],
+  sued: [proj("filiale", "sued", "Filiale", { coordinator: true, parallel: 2 })],
+};
+const art = (id: string, title: string, min: number) => ({ id, url: `https://claude.ai/artifact/${id}`, title, kind: "document", updated: "", session: "", sessionTitle: "", at: T - min * 60_000 });
+const artifacts: Record<string, any[]> = { "hermes~angebot": [art("neu1", "Angebot, zweite Fassung", 5), art("alt1", "Angebot, erste Fassung", 90)], "hermes~frei": [art("frei1", "Notiz ohne Projekt", 9)] };
+if (wege)
+  sessions.push(
+    ses("koord", "Koordinator Messe", "nord", "messe", 30, { coordinator: "messe" }),
+    ses("kind", "Standplan zeichnen", "nord", "messe", 20, { parent: "hermes~koord" }),
+    ses("regale", "Regale zählen", "nord", "lager", 70),
+    ses("unter", "Regalplan prüfen", "nord", "lager", 71, { parent: "hermes~regale", state: "running" }),
+    ses("lose", "Ohne Projekt gefragt", "nord", null, 75),
+    ses("frei", "Ohne Bereich gefragt", null, null, 80),
+  );
 const history: Record<string, any[]> = {
   angebot: [
     { role: "user", content: "Schau dir das Angebot an und sag mir, was fehlt.", timestamp: T / 1000 - 900 },
@@ -64,7 +82,7 @@ W.finish = (text: string) => {
 const people = { a: { name: "Mara", bot: false } };
 const chan = { id: "ch-allgemein", name: "allgemein", dm: false, priv: false, member: true, members: ["a"], role: "member", lastAt: T / 1000, area: null, unread: 0 };
 const GET: Record<string, () => unknown> = {
-  "/api/config": () => ({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff" }, areas: [area("nord", "Kunde Nord", "#2f9e5b"), area("sued", "Kunde Süd", "#56677f")] }),
+  "/api/config": () => ({ user: { name: "Alex", buzz: null }, agent: { name: "Jeff" }, areas: [area("nord", "Kunde Nord", "#2f9e5b"), area("sued", "Kunde Süd", "#56677f"), ...(wege ? [area("west", "Kunde West", "#a0522d")] : [])] }),
   "/api/sessions": () => ({ harnesses: [{ id: "hermes", online: true }], sessions }),
   "/api/projects": () => ({ projects: [{ id: "messe", area: "nord", name: "Messe", aliases: [], people: [], updated: T, closed: null }] }),
   "/api/meetings": () => ({ meetings: [], configured: true }),
@@ -92,6 +110,9 @@ window.fetch = async (input: any, init?: RequestInit) => {
   if (!p.startsWith("/api/")) return before(input, init);
   const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
   if ((init?.method ?? "GET") === "GET") {
+    if (wege && p === "/api/projects") return answer({ projects: projects[u.searchParams.get("area") ?? ""] ?? [], vault: "/v", vaultWant: "" });
+    if (wege && p === "/api/projects/artifacts/session") return answer({ artifacts: artifacts[u.searchParams.get("id") ?? ""] ?? [] });
+    if (wege && p === "/api/projects/coordinator") return answer({ session: u.searchParams.get("project") === "messe" ? "hermes~koord" : null, on: true, parallel: 3, running: 0, waiting: [] });
     const f = GET[p];
     const m = /^\/api\/sessions\/([^/]+)\/messages$/.exec(p);
     return f ? answer(f()) : m ? answer({ messages: [{ role: "assistant", text: W.answer ?? "Erledigt." }] }) : answer({ error: "gibt es hier nicht" }, 404);

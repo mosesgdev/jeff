@@ -79,7 +79,7 @@ import XCTest
   /// The real screens: the ghost on and off by its own button, the words stay in the same field.
   func testSwitchingKeepsTheWords() async throws {
     for view in [AnyView(JeffChatView(fresh: true)), AnyView(NewSessionView(areaId: "app", focus: false) { _ in })] {
-      ChatKeep.shared.drafts = [:]
+      for p in ["jeff:neu", "neu:app/", "s1"] { ChatKeep.shared.draft(p, "", []) }
       let w = try window(view)
       defer { w.isHidden = true }
       try await Task.sleep(for: .milliseconds(700))
@@ -120,7 +120,7 @@ import XCTest
     for name in ["aus", "an", "bereich-an", "offen", "wartet", "chat"] {
       for dark in [false, true] {
         store.sessions = name == "offen" || name == "chat" ? [ses()] : name == "wartet" ? [ses(["state": "waiting"])] : []
-        ChatKeep.shared.drafts = [:]
+        for p in ["jeff:neu", "neu:app/", "s1"] { ChatKeep.shared.draft(p, "", []) }
         let v = name == "chat" ? AnyView(SessionView(id: "s1")) : name == "bereich-an" ? AnyView(NewSessionView(areaId: "app", focus: false) { _ in }) : AnyView(JeffChatView(fresh: true))
         let w = try window(v, dark: dark)
         try await Task.sleep(for: .milliseconds(1100))

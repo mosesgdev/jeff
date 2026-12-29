@@ -39,7 +39,9 @@ const send = (channel, payload) => page && !page.webContents.isDestroyed() && pa
 
 /** `hidden`: made without showing it (a call started from the launcher while the window was closed). */
 function createWindow(view, { hidden = false } = {}) {
-  win = new BaseWindow({ show: !hidden, width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
+  // acceptFirstMouse: while another app is in front (a call, a shared window) macOS would use the first click only to bring
+  // Jeff forward; the button turned grey under the pointer but did nothing (Alex, 29 Dec).
+  win = new BaseWindow({ acceptFirstMouse: true, show: !hidden, width: 1440, height: 920, minWidth: 900, minHeight: 600, titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 }, backgroundColor: "#111113", title: "Jeff" });
   page = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, additionalArguments: [`--jeff-origin=${APP_ORIGIN}`] } });
   win.contentView.addChildView(page);
   // GPT Live's "Bildschirm teilen": macOS' own picker, for this page's session only (not the browser's partition).

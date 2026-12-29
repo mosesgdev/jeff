@@ -6,8 +6,8 @@
 import { isDevice, type DeviceId } from "./viewport.ts";
 import type { DocRef } from "../ui/views/chat/Rich.tsx";
 
-export type PaneKind = "unter" | "browser" | "terminal" | "doc" | "session";
-/** The three sections of the switch, in its order; documents and side questions join it only while they exist. */
+export type PaneKind = "unter" | "browser" | "terminal" | "artefakte" | "doc" | "session";
+/** The three sections of the switch, in its order; artifacts, documents and side questions join it only while they exist. */
 export const SECTIONS = ["unter", "browser", "terminal"] as const;
 export type Section = (typeof SECTIONS)[number];
 /** ⌥⌘U, ⌥⌘B, ⌥⌘T (by e.code: ⌥ changes e.key on a Mac). Checked against the shell's menu: ⌥⌘R restarts, ⌥⌘I is the
@@ -76,6 +76,7 @@ export function showSection(c: PaneState, k: PaneKind): PaneState {
   if (k === "terminal") return { ...c, show: "terminal", term: true };
   if (k === "doc") return c.doc ? { ...c, show: "doc" } : c;
   if (k === "session") return c.btw !== null ? { ...c, show: "session" } : c;
+  if (k === "artefakte") return { ...c, show: "artefakte" };
   return { ...c, show: "unter" };
 }
 

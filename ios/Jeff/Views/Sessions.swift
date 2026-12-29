@@ -271,6 +271,8 @@ struct SessionView: View {
   /// The Unter-Sessions sheet (UnterSessions.swift), only on a tap; "Ganz öffnen" pushes that session.
   @State private var unter = false
   @State private var openKid: String?
+  /// The coordinator or the project's page, over this session: back leads here again (Wege.swift).
+  @State private var toProject: ProjectPlace?
   /// Not in the list: looked again (SessionView's fallback).
   @State private var looked = false
   @State private var adding = false
@@ -295,13 +297,17 @@ struct SessionView: View {
         .onAppear { PushRouter.shared.opened(s.id); Push.presence(need: store.count) }
         .onDisappear { if PushRouter.shared.closed(s.id) { Push.presence(need: store.count) } }
     } else if let s = store.sessions.first(where: { $0.id == id }) {
+      let place = ProjectPlace.of(s, store)
+      let arts = store.sessionArtifacts[s.id]?.count ?? 0
       content(s)
         .onAppear { jeffs = Kept(id: s.id, jeff: false) }
         .chatHead {
-          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s, onPill: s.placedByJeff ? { actions = true } : nil) {
+          // The pill leads to the coordinator or the project; only a Bereich that Jeff chose: to its choice.
+          ChatHeader(title: s.title, subtitle: subtitle(s), avatar: AnyView(face(s)), status: AnyView(StatusLabel(session: s, quiet: true)), session: s,
+                     onPill: place.map { p in { toProject = p } } ?? (s.placedByJeff ? { actions = true } : nil), pillHint: place?.label(store) ?? "Zuordnung ändern") {
             HStack(spacing: T.gap) {
               let kids = s.kids(in: store.sessions)
-              if !kids.isEmpty { UnterButton(kids: kids) { unter = true } }
+              if !kids.isEmpty || arts > 0 { UnterButton(kids: kids, artifacts: arts) { unter = true } }
               RoundButton(icon: "ellipsis", label: "Mehr") { actions = true }
             }
           }
@@ -312,9 +318,13 @@ struct SessionView: View {
           }
         }
         .navigationDestination(item: $openKid) { SessionView(id: $0) }
+        .navigationDestination(item: $toProject) { ProjectPlaceView(place: $0) }
+        .task(id: s.stateAt) { await store.loadSessionArtifacts(s.id) }
         .buzzChat()
         .sheet(isPresented: $actions) {
-          let g = [("Projekt", projectActions(s)), ("Bereich", SheetAction.areas(s, store) { f in run(f) })].filter { !$0.1.isEmpty }
+          // The way there first, then the choice of project and Bereich ("automatisch" is changed here too).
+          let way = place.map { w in [SheetAction(icon: w.icon, label: w.label(store)) { toProject = w }] } ?? []
+          let g = [(String?.none, way), ("Projekt", projectActions(s)), ("Bereich", SheetAction.areas(s, store) { f in run(f) })].filter { !$0.1.isEmpty }
           ActionSheet(title: s.harnessLabel, tiles: tiles(s), groups: g.map(\.1), groupTitles: g.map(\.0))
         }
         .task(id: s.area) { if let a = s.area { await store.loadProjects(a) } }
@@ -364,7 +374,7 @@ struct SessionView: View {
 
   /// "Bereich · Projekt" under the title.
   private func subtitle(_ s: Session) -> String {
-    // Chosen by Jeff: quietly marked until Alex changes it (a tap on the pill opens the choice).
+    // Chosen by Jeff: quietly marked until Alex changes it (in the ••• sheet).
     store.place(s) ?? (s.isT3 ? "T3 Code" : "Jeff")
   }
 

@@ -355,8 +355,9 @@ struct ChatHeader<Trailing: View>: View {
   var status: AnyView? = nil
   /// The session these belong to: its running servers and watchers show as badges under the pill (ServerBadges).
   var session: Session? = nil
-  /// A tap on the pill (the session's "automatisch" project hint opens its project choice).
+  /// A tap on the pill: the way to the session's coordinator or project (Views/Wege.swift), and its words.
   var onPill: (() -> Void)? = nil
+  var pillHint = ""
   @ViewBuilder var trailing: Trailing
   @Environment(\.pad) private var pad
   @Environment(\.isPresented) private var pushed
@@ -380,7 +381,7 @@ struct ChatHeader<Trailing: View>: View {
               avatar.frame(width: T.headerAvatar, height: T.headerAvatar).accessibilityHidden(true)
             }
           }
-          if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint("Zuordnung ändern") } else { pill }
+          if let onPill { Button(action: onPill) { pill }.buttonStyle(.plain).accessibilityHint(pillHint) } else { pill }
           if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).padding(.top, T.s3) }
         }
         // Under an avatar the pill sits below the round buttons, so it may take the width (a long title is cut much
@@ -429,7 +430,7 @@ struct ChatHeader<Trailing: View>: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
-      if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Zuordnung ändern") } else { words }
+      if let onPill { Button(action: onPill) { words.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint(pillHint) } else { words }
     } trail: {
       if let session, !session.servers.isEmpty || !session.waiters.isEmpty { ServerBadges(session: session).fixedSize() }
       trailing

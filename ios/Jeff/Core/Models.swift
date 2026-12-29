@@ -33,7 +33,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let title: String
   let state: SessionState
   let preview: String?
-  let archived: Bool?
+  var archived: Bool?
   let parent: String?
   /// A side question (/btw, or a T3 side chat): under its parent, never "Braucht dich", never reports back.
   var side: Bool? = nil

@@ -155,6 +155,7 @@ struct CoordinatorChatView: View {
   @State private var sent: String?
   @State private var error: String?
   @FocusState private var typing: Bool
+  @State private var page: ProjectPlace?
   private var p: Project? { store.project(area, id) }
 
   var body: some View {
@@ -180,17 +181,12 @@ struct CoordinatorChatView: View {
         PillStrip(input: PillInput(turn: sent != nil))
         Composer(text: $text, place: "koord:\(area)/\(id)", placeholder: "Aufgabe oder Frage an \(store.config?.agent.name ?? "Jeff")", busy: busy, focus: $typing) { send() }
       }
-      .modifier(Head(title: p?.name ?? id))
-    }
-  }
-
-  /// The system's bar on the iPhone, the column's head row on the iPad.
-  private struct Head: ViewModifier {
-    let title: String
-    @Environment(\.pad) private var pad
-    func body(content: Content) -> some View {
-      if pad { content.chatHead { ChatHeader(title: title, subtitle: "Koordinator") }.buzzChat() }
-      else { content.navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
+      .chatHead {
+        ChatHeader(title: p?.name ?? id, subtitle: "Koordinator", onPill: { page = ProjectPlace(area: area, id: id, page: true) }, pillHint: "Sessions, Artefakte und Kontext") { EmptyView() }
+      }
+      .buzzChat()
+      .navigationDestination(item: $page) { ProjectPlaceView(place: $0) }
+      .task { if p == nil { await store.loadProjects(area) } }
     }
   }
 
