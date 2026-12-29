@@ -41,6 +41,8 @@ export type CallSetup = {
   askMs?: number;
   /** The server's sessions: the voice hears how those of the call stand. */
   sessions?: () => readonly StandSession[];
+  /** The call is over: its session finds its Bereich now if it has none yet (server/sessions/index.ts callEnded). */
+  ended?: (session: string) => void;
   log?: (line: string) => void;
 };
 
@@ -355,6 +357,7 @@ export class WatchCall {
     if (this.orderTimer) clearTimeout(this.orderTimer);
     for (const t of this.asks.values()) clearTimeout(t);
     this.asks.clear();
+    if (this.session) this.s.ended?.(this.session);
     if (!failed) this.toPhone(frame(Kind.ended, this.call, reason ?? ""));
     this.log(`ended after ${Math.round((Date.now() - this.t0) / 1000)} s (by ${by ?? failed ?? reason ?? "?"}), ${this.usage} s voice, from the watch ${this.frames} of ~${this.listenedAt ? Math.round((Date.now() - this.listenedAt) / 100) : 0} frames, ${this.sent} passed on in order, to the watch ${this.seq} voice frames (${this.voiced} with sound)${this.links.length ? `; ${this.links.join("; ")}` : ""}`);
     setTimeout(() => this.phone.readyState <= WebSocket.OPEN && this.phone.close(1000), 200);

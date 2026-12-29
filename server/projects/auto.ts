@@ -52,8 +52,9 @@ export function parseAnswer(answer: string, ids: string[]): string | null {
 
 export type AutoResult = { project: string | null; ms: number; why: "picked" | "keins" | "invalid" | "timeout" | "error" | "none-open" | "slash" | "empty" };
 
-/** The project for a new session's first message, within the time limit. Never throws. */
-export async function autoProject(area: string, text: string, timeoutMs = AUTO_LATER_MS): Promise<AutoResult> {
+/** The project for a new session's first message, within the time limit. `twice` (a call): asked twice at once, the
+ *  second time in reverse order, and only the same project both times counts. Never throws. */
+export async function autoProject(area: string, text: string, timeoutMs = AUTO_LATER_MS, twice = false): Promise<AutoResult> {
   const t0 = Date.now();
   const done = (project: string | null, why: AutoResult["why"]): AutoResult => ({ project, ms: Date.now() - t0, why });
   if (!text.trim()) return done(null, "empty");
@@ -67,13 +68,20 @@ export async function autoProject(area: string, text: string, timeoutMs = AUTO_L
   if (!open.length) return done(null, "none-open");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"timeout">((ok) => (timer = setTimeout(() => ok("timeout"), timeoutMs)));
-  try {
-    const r = await Promise.race([ask(AUTO_INSTRUCTIONS, autoInput(open, text), timeoutMs).catch(() => "\u0000error"), late]);
-    if (r === "timeout") return done(null, "timeout");
-    if (r === "\u0000error") return done(null, "error");
-    if (r.trim().toLowerCase().replace(/[^a-zäöü]/g, "") === "keins") return done(null, "keins");
+  const one = (list: Project[]) => ask(AUTO_INSTRUCTIONS, autoInput(list, text), timeoutMs).catch(() => "\u0000error");
+  const read = (r: string): [string | null, AutoResult["why"]] => {
+    if (r === "\u0000error") return [null, "error"];
+    if (r.trim().toLowerCase().replace(/[^a-zäöü]/g, "") === "keins") return [null, "keins"];
     const id = parseAnswer(r, open.map((p) => p.id));
-    return id ? done(id, "picked") : done(null, "invalid");
+    return id ? [id, "picked"] : [null, "invalid"];
+  };
+  try {
+    const r = await Promise.race([Promise.all([one(open), ...(twice ? [one([...open].reverse())] : [])]), late]);
+    if (r === "timeout") return done(null, "timeout");
+    const got = r.map(read);
+    const bad = got.find(([, why]) => why === "error" || why === "invalid");
+    if (bad) return done(...bad);
+    return got.every(([id]) => id === got[0][0]) ? done(...got[0]) : done(null, "keins");
   } finally {
     clearTimeout(timer);
   }

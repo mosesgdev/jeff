@@ -5,7 +5,7 @@
 // Hermes session and speaks his answer (web/src/lib/gptlive.ts). The Apple Watch calls over a WebSocket instead
 // (watch.ts): it has no WebRTC.
 import { HttpError, route } from "../core/http.ts";
-import { originInfo, sessionList, voiceEnded } from "../sessions/index.ts";
+import { callEnded, originInfo, sessionList, voiceEnded } from "../sessions/index.ts";
 import { originContext } from "../../web/src/lib/voiceOrigin.ts";
 import { transcribeLocal } from "./transcribe.ts";
 import { type CallSetup, watchReportLine } from "./watch.ts";
@@ -69,6 +69,7 @@ export function watchCallSetup(): CallSetup {
     instructions: () => liveInstructions({ context: "Jeff auf der Apple Watch: Alex spricht mit dir über die Uhr am Handgelenk. Antworte besonders kurz." }),
     model: LIVE_MODEL,
     sessions: sessionList,
+    ended: callEnded,
   };
 }
 
@@ -113,10 +114,10 @@ export function voiceRoutes() {
     return { id: d.session?.id ?? null, sdp: d.transport.sdp, video: seesVideo(LIVE_MODEL), origin: info && origin ? { id: info.id, title: info.title, context: origin } : null };
   });
 
-  /** A call started from a session ended: that session gets a quiet note with the call's session (once). */
+  /** A call ended: it finds its Bereich if it has none yet, and the session it was started from gets a quiet note (once). */
   route("POST", "/api/voice/ended", async (req) => {
     const b = await req.body();
-    return typeof b?.session === "string" ? voiceEnded(b.session) : { ok: false };
+    return typeof b?.session === "string" ? voiceEnded(b.session, b.broke === true) : { ok: false };
   });
 
   /** The watch's report on a call (through the iPhone; after a crash at its next start): one line in the log. */
