@@ -729,10 +729,11 @@ test("typing as in Buzz: people above the composer for 8 s or until they post, a
   await live({ t: "buzz.msg", community: "demo", msg: { id: hex(5555), ch: "ch-allgemein", pubkey: hex(1), at: await now(), text: "Fertig.", root: null, mentions: [], from: "Mara", bot: false, mine: false, reactions: {} } });
   await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent === "Tomás schreibt");
   // An entry lapses 8 s after its event time.
-  // (Tomás's entry is from the start of the test; a fresh one 7 s old lapses within about a second.)
-  await live(await ev(5, { at: (await now()) - 7 }));
+  // (Tomás's entry is from the start of the test; one 5 s old lapses within about 3 s: long enough to be seen on a busy machine, and
+  // sooner than the 8 s it would take counted from its arrival.)
+  await live(await ev(5, { at: (await now()) - 5 }));
   await p.waitForFunction(() => document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"));
-  await p.waitForFunction(() => !document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"), null, { timeout: 4000 });
+  await p.waitForFunction(() => !document.querySelector(".bz-typing-p")?.textContent?.includes("Rhea"), null, { timeout: 6000 });
   // An agent: no pill, but "Kira arbeitet" in the list and the dots in its sidebar row.
   await live(await ev(3, { bot: true }));
   await p.waitForSelector(".bz-work");
