@@ -21,7 +21,7 @@ final class FakeJeff: @unchecked Sendable {
   let before = UserDefaults.standard.string(forKey: "serverURL")
 
   init() async throws {
-    listener = try NWListener(using: .tcp, on: .any)
+    listener = try .own()
     listener.newConnectionHandler = { [weak self] c in
       guard let self else { return c.cancel() } // the app around the tests may still ask when the test is over
       c.start(queue: self.q); self.read(c, Data())
@@ -122,3 +122,13 @@ final class FakeJeff: @unchecked Sendable {
 
 func user(_ t: String, _ more: [String: Any] = [:]) -> [String: Any] { ["role": "user", "text": t].merging(more) { $1 } }
 func jeff(_ t: String, _ more: [String: Any] = [:]) -> [String: Any] { ["role": "assistant", "text": t].merging(more) { $1 } }
+
+extension NWListener {
+  /// On 127.0.0.1 alone: one on every address can share its port with another program's local server, which then answers.
+  static func own(_ port: NWEndpoint.Port = .any) throws -> NWListener {
+    let p = NWParameters.tcp
+    p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+    p.allowLocalEndpointReuse = port != .any
+    return try NWListener(using: p)
+  }
+}

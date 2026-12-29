@@ -13,7 +13,7 @@ final class FakeWeb: @unchecked Sendable {
 
   init() async throws { try await start(nil) }
   private func start(_ at: UInt16?) async throws {
-    listener = try NWListener(using: .tcp, on: at.flatMap { NWEndpoint.Port(rawValue: $0) } ?? .any)
+    listener = try .own(at.flatMap { NWEndpoint.Port(rawValue: $0) } ?? .any)
     listener.newConnectionHandler = { [weak self] c in
       guard let self else { return c.cancel() }
       self.open.append(c); c.start(queue: self.q); self.read(c, Data())
