@@ -13,6 +13,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { refuse } from "../core/guard.ts";
+import { CallTurn, type HandOff } from "../../web/src/lib/callTurn.ts";
 import { CallStand, type StandSession } from "../../web/src/lib/callStand.ts";
 import { FRAME_SAMPLES, Kind, RATE, Reorder, State, coder, decodeAudio, encodeAudio, frame, json, parse, peak, readJson, silenceAudio } from "./watchWire.ts";
 
@@ -59,9 +60,16 @@ export class WatchCall {
   private started = false;
   private done = false;
   private lastPhone = Date.now();
-  private heard = "";
-  private lastHeard = "";
-  private asks = new Map<string, NodeJS.Timeout>();
+  private asks = new Map<string, { timer: NodeJS.Timeout; h: HandOff }>();
+  /** When Alex's words go to Jeff (callTurn.ts). */
+  private turn = new CallTurn({
+    go: (h) => this.handOff(h),
+    same: (id) => {
+      this.toAi({ type: "session.thinking.append", event_id: `same_${id}`.slice(0, 60), delegation_id: id, content: "Daran arbeitet Jeff schon, seine Antwort kommt noch." });
+      this.stand?.answered("", Date.now());
+    },
+  });
+  private turnLoud = false;
   private out = new Int16Array(0);
   private seq = 0;
   private enc = coder();
@@ -147,6 +155,14 @@ export class WatchCall {
     ai.on("error", (e) => this.fail(this.started ? "Die Verbindung zu GPT Live ist abgerissen." : liveProblem(null, undefined, e.message)));
     ai.on("close", () => this.end(this.started ? "GPT Live hat aufgelegt." : null, undefined, "GPT Live: Socket zu"));
 
+    this.timers.push(
+      setInterval(() => {
+        const busy = this.turn.busy;
+        this.turn.tick(Date.now(), this.turnLoud);
+        this.turnLoud = false;
+        if (busy !== this.turn.busy) this.state(this.turn.busy ? State.thinking : State.listening);
+      }, 100),
+    );
     const max = this.s.maxMs ?? MAX_MS;
     const idle = this.s.idleMs ?? IDLE_MS;
     this.timers.push(setTimeout(() => this.end(`Nach ${Math.round(max / 60_000)} Minuten beendet.`, undefined, "Server: Höchstdauer"), max));
@@ -154,7 +170,7 @@ export class WatchCall {
       setInterval(() => {
         if (Date.now() - this.lastPhone > idle) return this.end("Die Uhr ist nicht mehr verbunden.", undefined, "Server: nichts mehr vom iPhone");
         // Also the watch's sign of life from this end: silence sends nothing else.
-        this.state(this.asks.size ? State.thinking : this.started ? State.listening : State.connecting);
+        this.state(this.turn.busy ? State.thinking : this.started ? State.listening : State.connecting);
       }, Math.min(3000, idle / 2)),
     );
   }
@@ -165,7 +181,7 @@ export class WatchCall {
     const append = (type: string, content: string) => this.toAi({ type, event_id: `stand_${++this.standNo}`, delegation_id: null, content });
     const stand = (this.stand = new CallStand({ know: (t) => append("session.thinking.append", t), say: (t) => append("session.commentary.append", t) }));
     // The question that made the session is on its way already.
-    for (const _ of this.asks) stand.asked(Date.now());
+    if (this.turn.busy) stand.asked(Date.now());
     let list: readonly StandSession[] = [];
     let readAt = 0;
     const tick = () => {
@@ -238,21 +254,29 @@ export class WatchCall {
       if (peak(pcm) > SPOKEN) {
         this.lastIn = Date.now();
         this.answered = false;
-        this.micLoud = true;
+        this.micLoud = this.turnLoud = true;
       }
       this.toAi({ type: "session.input_audio.append", audio: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") });
     }
   }
 
+  private handOff(h: HandOff) {
+    const id = h.id ?? `more_${h.key}`;
+    if (h.id === null) this.stand?.asked(Date.now());
+    this.asks.set(id, { h, timer: setTimeout(() => this.answer(id, "Jeff braucht dafür länger. Seine Antwort kommt als Mitteilung aufs iPhone."), this.s.askMs ?? ASK_MS) });
+    this.toPhone(json(Kind.delegate, this.call, { id, text: h.text, ...(h.more ? { more: true } : {}) }));
+  }
+
   private answer(id: string, text: string) {
-    const t = this.asks.get(id);
-    if (!t) return;
-    clearTimeout(t);
+    const a = this.asks.get(id);
+    if (!a) return;
+    clearTimeout(a.timer);
     this.asks.delete(id);
+    const say = this.turn.answered(a.h.key, text, Date.now());
     // At most ~500 tokens go back; the voice summarises anyway (as GPTLive.swift).
-    this.toAi({ type: "session.commentary.append", event_id: `jeff_${id}`.slice(0, 60), delegation_id: id, content: text.slice(0, 1800) });
+    this.toAi({ type: say ? "session.commentary.append" : "session.thinking.append", event_id: `jeff_${id}`.slice(0, 60), delegation_id: a.h.id, content: say ? text.slice(0, 1800) : "Dazu gibt es keine eigene Antwort: Was Jeff eben gemeldet hat, gilt auch dafür. Wiederhole es nicht." });
     this.stand?.answered(text, Date.now());
-    if (!this.asks.size) this.state(State.listening);
+    if (!this.turn.busy) this.state(State.listening);
   }
 
   private fromAi(d: Buffer) {
@@ -274,25 +298,19 @@ export class WatchCall {
       case "session.output_audio.delta":
         return this.voice(Buffer.from(e.delta ?? "", "base64"));
       case "session.input_transcript.delta":
-        this.heard += e.delta ?? "";
+        this.turn.heard(e.delta ?? "", Date.now());
         this.stand?.heard(e.delta ?? "", Date.now());
         return;
       case "session.output_transcript.delta":
+        this.turn.spoke(Date.now());
         this.stand?.spoke(e.delta ?? "", Date.now());
         if (this.cutting) return;
         return this.toPhone(frame(Kind.line, this.call, e.delta ?? ""));
       case "session.delegation.created": {
         const id = e.delegation?.id ?? e.delegation_id ?? "";
         if (!id) return;
-        const h = this.heard.trim();
-        const text = h || this.lastHeard;
-        if (h) this.lastHeard = h;
-        this.heard = "";
-        this.asks.set(id, setTimeout(() => this.answer(id, "Jeff braucht dafür länger. Seine Antwort kommt als Mitteilung aufs iPhone."), this.s.askMs ?? ASK_MS));
-        this.stand?.asked(Date.now());
-        this.state(State.thinking);
-        this.toPhone(json(Kind.delegate, this.call, { id, text }));
-        return;
+        if (this.turn.delegated(id, Date.now())) this.stand?.asked(Date.now());
+        return this.state(State.thinking);
       }
       case "session.usage.updated":
         this.usage = e.usage?.seconds ?? this.usage;
@@ -349,11 +367,12 @@ export class WatchCall {
    *  names who ended it, for the log only. */
   end(reason: string | null, failed?: string, by?: string) {
     if (this.done) return;
+    this.turn.close(Date.now());
     this.done = true;
     live.delete(this);
     for (const t of this.timers) clearTimeout(t);
     if (this.orderTimer) clearTimeout(this.orderTimer);
-    for (const t of this.asks.values()) clearTimeout(t);
+    for (const a of this.asks.values()) clearTimeout(a.timer);
     this.asks.clear();
     if (!failed) this.toPhone(frame(Kind.ended, this.call, reason ?? ""));
     this.log(`ended after ${Math.round((Date.now() - this.t0) / 1000)} s (by ${by ?? failed ?? reason ?? "?"}), ${this.usage} s voice, from the watch ${this.frames} of ~${this.listenedAt ? Math.round((Date.now() - this.listenedAt) / 100) : 0} frames, ${this.sent} passed on in order, to the watch ${this.seq} voice frames (${this.voiced} with sound)${this.links.length ? `; ${this.links.join("; ")}` : ""}`);

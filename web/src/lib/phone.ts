@@ -8,10 +8,11 @@
 //   its Unter-Sessions run on, and what happened meanwhile is told (callStand.ts).
 // Every hand-off says where Alex is right now (place.ts), hidden in the transcript.
 import { stillAttachment } from "./attach.ts";
+import { MORE_HINT } from "./callTurn.ts";
 import { post, shell } from "./api.ts";
 import { fileRef } from "./fileref.ts";
 import { inCall, liveNow, onLiveChange, setLiveSession, startLive, stopLive, toggleMute, toggleShare, type LiveOrigin } from "./gptlive.ts";
-import { askAndWait, readChat } from "./hermes.ts";
+import { askAndWait, chatRunning, readChat } from "./hermes.ts";
 import { holdReload, liveOnline } from "./live.ts";
 import { placeHint, type Place } from "./place.ts";
 import { markRead, sessionNow, sessionsNow, startSession, waitAnswer, type Session } from "./sessions.ts";
@@ -49,19 +50,26 @@ function call(origin: string | null): Promise<boolean> {
   const on = old && !old.archived && !old.closedAt ? old : null;
   let made: Promise<Session> | null = on && Promise.resolve(on);
   let over = false;
-  const later = async (t: string, still: Blob | null) => {
+  const later = async (t: string, still: Blob | null, more: boolean) => {
     const s = await made!;
-    const a = await stillAttachment(still, "inline");
     await readChat(s.native, s.profile);
-    return askAndWait(s.native, t, a ? [a] : [], placeHint(place) ?? undefined);
+    const hint = placeHint(place) ?? "";
+    // Jeff works: Alex's words go into that turn (session.steer). With an inline picture they would wait behind it
+    // (Hermes' rule for a busy session), so a picture goes by its path, and an addition to the last sentence without.
+    if (chatRunning(s.native)) {
+      const a = more ? null : await stillAttachment(still, "upload");
+      return askAndWait(s.native, a ? `${t}\n\n${fileRef(a)}` : t, [], [MORE_HINT, hint].filter(Boolean).join("\n\n"));
+    }
+    const a = await stillAttachment(still, "inline");
+    return askAndWait(s.native, t, a ? [a] : [], hint || undefined);
   };
-  const ask = async (t: string, from: LiveOrigin | null, still: Blob | null) => {
+  const ask = async (t: string, from: LiveOrigin | null, still: Blob | null, more = false) => {
     const t0 = Date.now();
     let id: string;
     let answer: string;
     if (made) {
       id = (await made).id;
-      answer = await later(t, still);
+      answer = await later(t, still, more);
     } else {
       made = (async () => {
         const a = await stillAttachment(still, "upload");

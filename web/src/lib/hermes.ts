@@ -682,6 +682,9 @@ function onEvent(e: GwEvent) {
   }
 }
 
+/** A turn of this chat runs right now (as this page follows it, after readChat). */
+export const chatRunning = (sid: string) => chat(sid).state === "running";
+
 /** Sends a message and waits for Jeff's whole answer (GPT Live hands its questions to Jeff this way). If Jeff
  *  stops to ask something, that question is the answer. */
 export function askAndWait(sid: string, text: string, atts: Attachment[] = [], context?: string, timeoutMs = 15 * 60_000): Promise<string> {
@@ -693,7 +696,11 @@ export function askAndWait(sid: string, text: string, atts: Attachment[] = [], c
       const c = chat(sid);
       if (c.state === "running") started = true;
       if (c.state === "needs-you" && c.questions[0]) return done(), ok(`Jeff fragt: ${c.questions[0].text}${c.questions[0].choices?.length ? ` (Optionen: ${c.questions[0].choices.join(", ")})` : ""}`);
+      const mine = c.msgs.slice(before).find((m) => m.role === "user" && m.text === text);
+      if (mine?.steer === "failed") return done(), bad(new Error("Der Nachtrag kam vielleicht nicht bei Jeff an. Sag ihn bitte noch einmal."));
       if (!started || c.state === "running" || c.state === "loading") return;
+      // It waits behind the turn that has just ended: its own turn is still to come.
+      if ((mine?.steer === "sending" || mine?.steer === "queued" || mine?.steer === "sent") && !c.error && !c.msgs.slice(c.msgs.indexOf(mine)).some((m) => m.role === "assistant" && m.text)) return;
       done();
       if (c.error) return bad(new Error(c.error));
       const a = c.msgs.slice(before).filter((m) => m.role === "assistant").map((m) => m.text).join("\n\n").trim();
