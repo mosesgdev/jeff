@@ -382,7 +382,12 @@ struct JeffChatView: View {
   /// A conversation opened from a list, or a new one ("Neue Session" under "Alle"): a chat of its own, so Jeff's
   /// main chat (the plus's long press, the Jeff chat) stays what it was.
   @State private var own = Chat(remember: false)
-  private var chat: Chat { open != nil || fresh ? own : main }
+  /// The ghost is on, or its chat is shown here (Ghost.swift): never Jeff's remembered main chat.
+  @State private var ghosted = false
+  private var chat: Chat { open != nil || fresh || ghosted ? own : main }
+  private var blank: Bool { chat.sessionId == nil && !chat.sending }
+  private var ghostNext: Bool { ghosted && chat.sessionId == nil }
+  @Environment(\.dismiss) private var dismiss
   @State private var text = ""
   @State private var files: [Upload] = []
   @FocusState private var typing: Bool
@@ -415,15 +420,17 @@ struct JeffChatView: View {
     }
     .chatFoot {
       PillStrip(input: pill, openSession: { openKid = $0 })
-      if let session { AreaAskRow(session: session) }
-      Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], live: {
+      if let session { AreaAskRow(session: session) { if let pad { pad.show(.new(0)) } else { dismiss() } } }
+      if ghostNext { GhostLine() }
+      Composer(text: $text, place: chat.place, placeholder: open != nil ? "Nachricht an Jeff" : "Frag Jeff", busy: chat.sending, focus: $typing, files: $files, commands: store.commands[session?.profile ?? "default"], ghost: ghostNext || session?.ghost == true, live: ghostNext || session?.ghost == true ? nil : {
         typing = false
         let c = chat
         Task { await live.start(context: c.remember ? "Jeffs Hauptsession" : "Ein Gespräch mit Jeff", stand: .of(store) { c.sessionId }) { t, still, more in try await c.ask(t, still: still, more: more, store: store) } }
       }) {
         let t = text, f = files
         text = ""; files = []
-        Task { await chat.send(t, files: f, store: store) }
+        let g = ghostNext
+        Task { await chat.send(t, files: f, ghost: g, store: store) }
       }
     }
     .chatHead {
@@ -434,6 +441,13 @@ struct JeffChatView: View {
         HStack(spacing: T.gap) {
           let arts = chat.sessionId.flatMap { store.sessionArtifacts[$0]?.count } ?? 0
           if arts > 0 { UnterButton(kids: [], artifacts: arts) { artifacts = true } }
+          if blank {
+            GhostButton(on: ghosted, open: store.openGhost) { ghosted.toggle() } show: { s in
+              // Opened right here: what stands in the field stays.
+              ghosted = true
+              own.open(s.id, store: store)
+            }
+          }
           RoundButton(icon: "ellipsis", label: "Gespräche") { actions = true }
         }
       }
@@ -446,7 +460,7 @@ struct JeffChatView: View {
     .sheet(isPresented: $actions) {
       ActionSheet(
         title: session?.harnessLabel,
-        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { chat.open(nil, store: store); typing = true }] + sessionTiles,
+        tiles: [SheetAction(icon: "square.and.pencil", label: "Neues Gespräch") { ghosted = false; chat.open(nil, store: store); typing = true }] + sessionTiles,
         groups: groups.map(\.1), groupTitles: groups.map(\.0)
       )
     }
@@ -462,6 +476,7 @@ struct JeffChatView: View {
     .readTracking(session)
     .task {
       if let open, chat.sessionId != open { chat.open(open, store: store) }
+      if let open, let held = GhostCarry.take(open) { text = text.isEmpty ? held.text : text + "\n\n" + held.text; files += held.files }
       if focus { try? await Task.sleep(for: .milliseconds(350)); typing = true }
       #if DEBUG
       while UserDefaults.standard.bool(forKey: "JeffMockWorking") && !Task.isCancelled {
@@ -481,10 +496,12 @@ struct JeffChatView: View {
   private var groups: [(String?, [SheetAction])] {
     let run: (@escaping () async throws -> Void) -> Void = { f in Task { do { try await f() } catch { chat.error = error.localizedDescription } } }
     let rows = { (l: [Session]) in l.prefix(25).map { s in SheetAction(icon: "clock", label: s.title) { chat.open(s.id, store: store) } } }
+    // A Wegwerf-Chat has no Bereich and no project; "Behalten" gives it one.
+    let placed = session?.ghost == true ? nil : session
     let all: [(String?, [SheetAction])] = [
-      (nil, session.flatMap { ProjectPlace.of($0, store) }.map { w in [SheetAction(icon: w.icon, label: w.label(store)) { toProject = w }] } ?? []),
-      ("Projekt", session.map { SheetAction.projects($0, store, run: run) } ?? []),
-      ("Bereich", session.map { SheetAction.areas($0, store, run: run) } ?? []),
+      (nil, placed.flatMap { ProjectPlace.of($0, store) }.map { w in [SheetAction(icon: w.icon, label: w.label(store)) { toProject = w }] } ?? []),
+      ("Projekt", placed.map { SheetAction.projects($0, store, run: run) } ?? []),
+      ("Bereich", placed.map { SheetAction.areas($0, store, run: run) } ?? []),
       ("Gespräche", rows(earlier)), ("Ausgeblendet", rows(hidden)),
     ]
     return all.filter { !$0.1.isEmpty }
@@ -512,6 +529,7 @@ struct JeffChatView: View {
   /// What a session already offers (Anhalten, Als erledigt markieren / Wieder öffnen), as in every session's ••• sheet.
   private var sessionTiles: [SheetAction] {
     guard let s = session else { return [] }
+    if s.ghost == true { return HomeStatus.own(s.asListed) == .run ? SheetAction.lifecycle(s.asListed, store) { f in Task { try? await f() } } : [] }
     var out = SheetAction.lifecycle(s, store) { f in Task { try? await f() } }
     out += SheetAction.unread(s, store) { f in Task { try? await f() } }
     out += SheetAction.conversation(s, store)

@@ -17,6 +17,10 @@ struct NewSessionComposer: View {
   var opened: ((String) -> Void)? = nil
   /// The project the pick starts on (the project the Bereich is narrowed to).
   var project: String? = nil
+  /// The ghost is on: the start is a Wegwerf-Chat without Bereich and project (Ghost.swift).
+  var ghost = false
+  /// The words in the field, for the screen (the ghost takes them to the open Wegwerf-Chat).
+  var typed: (String, [Upload]) -> Void = { _, _ in }
   /// While the start is on its way: Alex's message (nil again when it failed), so the screen shows it at once.
   var sending: ((ChatLine?) -> Void)? = nil
   @State private var text = ""
@@ -31,7 +35,8 @@ struct NewSessionComposer: View {
   private var place: String { "neu:\(areaId)/\(project ?? "")" }
   private var hasOpen: Bool { store.projects[areaId]?.projects.contains { $0.closed == nil } ?? false }
 
-  init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil, sending: ((ChatLine?) -> Void)? = nil) {
+  init(areaId: String, project: String? = nil, autofocus: Bool = false, started: @escaping () -> Void = {}, failed: @escaping (String?) -> Void = { _ in }, opened: ((String) -> Void)? = nil, ghost: Bool = false, typed: @escaping (String, [Upload]) -> Void = { _, _ in }, sending: ((ChatLine?) -> Void)? = nil) {
+    self.ghost = ghost; self.typed = typed
     self.areaId = areaId; self.project = project; self.autofocus = autofocus; self.started = started; self.failed = failed; self.opened = opened; self.sending = sending
     _pick = State(initialValue: project)
   }
@@ -39,9 +44,10 @@ struct NewSessionComposer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
-        .padding(.horizontal, pad ? T.padRowX : T.composerSide + T.inset).padding(.bottom, T.s15)
-      Composer(text: $text, place: place, placeholder: opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"]) {
+      if ghost { GhostLine() }
+      else { ProjectPick(areaId: areaId, value: Binding(get: { pick }, set: { pick = $0; touched = true }), auto: hasOpen, failed: failed)
+        .padding(.horizontal, pad ? T.padRowX : T.composerSide + T.inset).padding(.bottom, T.s15) }
+      Composer(text: $text, place: place, placeholder: ghost ? "Frag Jeff" : opened != nil ? "Aufgabe beschreiben" : "Neue Session in \((pick == Self.auto ? nil : store.project(areaId, pick)?.name) ?? store.area(areaId)?.label ?? "diesem Bereich")", busy: busy, focus: $typing, files: $files, commands: store.commands["default"], ghost: ghost) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let f = files
         busy = true; failed(nil)
@@ -52,7 +58,7 @@ struct NewSessionComposer: View {
         Task {
           do {
             var body: [String: any Sendable] = ["area": areaId, "title": Chat.title(t, f), "prompt": t, "files": f.map(\.json), "voice": Spoken.most(of: t)]
-            if let pick { body["project"] = pick }
+            if ghost { body["area"] = NSNull(); body["ghost"] = true } else if let pick { body["project"] = pick }
             let data = try await API.post("/api/sessions/start", body)
             let made = try JSONDecoder().decode(Session.self, from: data)
             // Opened next: Alex's message and the working line at once, never an empty transcript.
@@ -70,6 +76,8 @@ struct NewSessionComposer: View {
         }
       }
     }
+    .onChange(of: text) { typed(text, files) }
+    .onChange(of: files) { typed(text, files) }
     .task { await store.loadProjects(areaId) }
     .task { await store.loadCommands() }
     .task { if autofocus { try? await Task.sleep(for: .milliseconds(300)); typing = true } }
@@ -157,11 +165,13 @@ struct NewSessionView: View {
   @State private var error: String?
   /// Sent, the session not open yet: Alex's message and the pill, as the session will show them.
   @State private var pending: ChatLine?
+  @State private var ghosted = false
+  @State private var typed: (text: String, files: [Upload]) = ("", [])
   @Environment(\.pad) private var pad
   @ViewBuilder private func hint(_ ask: String) -> some View {
     Text(ask).font(T.title()).foregroundStyle(T.ink)
       .multilineTextAlignment(.center)
-    Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2)
+    if !ghosted { Text("Jeff startet dafür eine neue Session.").font(T.ui).foregroundStyle(T.ink2) }
     if let error { Text(error).font(T.meta).foregroundStyle(T.red) }
   }
   var body: some View {
@@ -172,7 +182,7 @@ struct NewSessionView: View {
       if let pending {
         Transcript(lines: [pending], working: true, runnable: false) { EmptyView() }
       } else {
-        let ask = "Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?"
+        let ask = ghosted ? "Was kann ich für dich tun?" : "Was soll in \(store.project(areaId, project)?.name ?? area?.label ?? "diesem Bereich") passieren?"
         if pad {
           // Over the keyboard an iPad on its side has little height: then only the question, so the field stays in view.
           ViewThatFits(in: .vertical) {
@@ -195,11 +205,18 @@ struct NewSessionView: View {
     }
     .chatFoot {
       PillStrip(input: PillInput(turn: pending != nil))
-      NewSessionComposer(areaId: areaId, project: project, autofocus: focus, started: {}, failed: { error = $0 }, opened: opened, sending: { pending = $0 })
+      NewSessionComposer(areaId: areaId, project: project, autofocus: focus, started: {}, failed: { error = $0 }, opened: opened, ghost: ghosted, typed: { typed = ($0, $1) }, sending: { pending = $0 })
     }
     .chatHead {
-      ChatHeader(title: "Neue Session", subtitle: area?.label,
-                 avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) })
+      ChatHeader(title: "Neue Session", subtitle: ghosted ? "ohne Bereich" : area?.label,
+                 avatar: area.map { a in AnyView(GlyphAvatar(letter: String(a.label.prefix(1)), color: areaColor(a, in: store.config?.areas ?? []))) }) {
+        if pending == nil {
+          GhostButton(on: ghosted, open: store.openGhost) { ghosted.toggle() } show: { s in
+            if !typed.text.isEmpty || !typed.files.isEmpty { GhostCarry.held = (s.id, typed.text, typed.files) }
+            opened(s.id)
+          }
+        }
+      }
     }
     .buzzChat()
   }
@@ -459,6 +476,8 @@ struct Composer: View {
   /// Slash commands (Jeff's /btw, /branch and Hermes' own): `/` at the start opens a menu above the field that
   /// filters while typing; a tap takes one. nil = no menu (Buzz, mail).
   var commands: [SlashCommand]? = nil
+  /// The dashed edge of a Wegwerf-Chat (Ghost.swift).
+  var ghost = false
   /// GPT Live: talk with Jeff (only where the conversation is Jeff's own).
   var live: (() -> Void)? = nil
   let send: () -> Void
@@ -524,7 +543,10 @@ struct Composer: View {
       // Solid like Buzz's composer (glass let the list read through behind the words).
       // The shadow is the capsule's alone: on the whole row it also fell from every icon and letter.
       .background { RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).fill(T.surface).shadow(color: .black.opacity(0.25), radius: 12, y: 4) }
-      .overlay(RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).stroke(T.ink.opacity(0.08), lineWidth: 1))
+      .overlay {
+        let edge = RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous)
+        if ghost { edge.strokeBorder(T.ink3, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) } else { edge.stroke(T.ink.opacity(0.08), lineWidth: 1) }
+      }
     }
     .photosPicker(isPresented: $picking, selection: $photos, maxSelectionCount: 20, matching: .images)
     .onChange(of: photos) {

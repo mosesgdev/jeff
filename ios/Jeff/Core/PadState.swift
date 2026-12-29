@@ -258,7 +258,7 @@ enum PadList {
     let coordinates = { (s: Session) in s.coordinator.flatMap { known[$0] }?.coordinated == true }
     var by: [String: Group] = [:]
     // The search also finds a throwaway question that was put away (server/sessions hideThrowaways).
-    for s in sessions where (s.archived != true || (!q.isEmpty && s.autoHidden == true)) && s.area.flatMap({ areas.contains($0) ? $0 : nil }) == area && !coordinates(s) {
+    for s in sessions where (s.archived != true || (!q.isEmpty && (s.autoHidden == true || s.ghost == true))) && s.area.flatMap({ areas.contains($0) ? $0 : nil }) == area && !coordinates(s) {
       if q.isEmpty {
         let parent = s.parent.flatMap { index[$0] }
         if let parent, !coordinates(parent), s.side == true || s.state != .waiting,

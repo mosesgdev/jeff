@@ -70,11 +70,14 @@ const isChild = (s: SessionRecord) => !!s.parent && !s.branch;
 
 /** The event a session's current state means for Alex, or null. `areaName` turns a Bereich id into its name. */
 export function sessionEvent(s: SessionRecord, areaName: (id: string) => string | undefined = () => undefined, now = Date.now()): NotifyEvent | null {
-  if (s.archived || s.side) return null;
+  // A Wegwerf-Chat (archived from its start): only when it really waits for Alex, and not for what he left open when he ended it.
+  const ghost = !!s.ghost && !s.side;
+  if (s.side || (s.archived && !ghost) || (ghost && s.ghostEnded && (s.stateAt ?? s.updatedAt) <= s.ghostEnded)) return null;
   // Held by its workers it still counts as running (server/sessions/index.ts): nothing to tell yet.
   if (s.heldByWorkers) return null;
   const at = s.stateAt ?? s.updatedAt;
-  const k = ownKind(s as unknown as Session, now);
+  const k = ownKind({ ...s, archived: false } as unknown as Session, now);
+  if (ghost && (k.k !== "need" || k.need === "blockiert")) return null;
   const base = { title: s.title || "Session", area: s.area ? areaName(s.area) : undefined, target: { session: s.id }, at };
   if (k.k === "need" && k.need !== "blockiert") {
     const q = s.ask?.question ? cut(s.ask.question) : "";

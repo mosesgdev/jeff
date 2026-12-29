@@ -33,7 +33,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   let title: String
   let state: SessionState
   let preview: String?
-  let archived: Bool?
+  var archived: Bool?
   let parent: String?
   /// A side question (/btw, or a T3 side chat): under its parent, never "Braucht dich", never reports back.
   var side: Bool? = nil
@@ -54,6 +54,9 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
   var areaAuto: Bool? = nil
   var areaAsk: [AreaSuggestion]? = nil
   var autoHidden: Bool? = nil
+  /// A Wegwerf-Chat (Views/Ghost.swift): archived from its start, so in no list; `ghostEnded` = put away.
+  var ghost: Bool? = nil
+  var ghostEnded: Double? = nil
   /// The project whose coordinator this session is (server/projects/coordinator.ts): its one fixed conversation.
   var coordinator: String? = nil
   /// The Hermes profile the session runs on (nil = default).

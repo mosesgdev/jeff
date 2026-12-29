@@ -1030,6 +1030,29 @@ body.shell-mac .rd .rd-pane-h label {
   background: var(--hover);
   color: var(--ink);
 }
+.rd .rd-ghost.on,
+.rd .rd-ghost.open {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .rd-ghost-i .fill,
+.rd .rd-ghost-i .eyes {
+  transition: opacity var(--d1);
+}
+.rd .rd-ghost-i .fill,
+.rd .rd-ghost.on .eyes,
+.rd .rd-ghost.open .eyes {
+  opacity: 0;
+}
+.rd .rd-ghost.on .fill,
+.rd .rd-ghost.open .fill {
+  opacity: 1;
+}
+.rd .rd-stage .rd-aask.ghost ~ .rd-cw > .rd-pill* {
+  outline: 1px dashed var(--ink3);
+  outline-offset: -1px;
+  box-shadow: none;
+}
 .rd .rd-coord-t {
   font-weight: 600;
   font-size: 15px;

@@ -1,6 +1,8 @@
 // Bereich (an area page, features.redesign): what runs in this area, what needs Alex there, what finished
 // today, and a composer that starts a new session in the area. Sessions come from the Session interface.
 // The context column beside it (Eingang, Termine, Memory, Crons, Skills) is views/Side.tsx.
+import { ghostSay, ghostText, useGhostMode } from "../../lib/ghost.ts";
+import { GhostButton, GhostLine } from "./Ghost.tsx";
 import { shortDate } from "../../lib/dates.ts";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -174,7 +176,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   const projOf = (s: Session) => (s.project && (known.has(s.project) || !pj) ? s.project : null);
   const all = sessions.filter((s) => (s.area ?? "") === area.id && !nested(s) && inScope(s));
   const mine = all.filter((s) => !s.archived);
-  const archived = all.filter((s) => s.archived);
+  const archived = all.filter((s) => s.archived && !s.ghost);
   // "Braucht dich" only for what really waits for Alex (lib/homeStatus.ts): a question, an approval, a fresh
   // failure, or a child that waits. A plain answer (replied) is "neu", never "braucht dich": it sits with the
   // running ones in its project. Jeff's own page groups everything by Bereich (Home.tsx).
@@ -338,6 +340,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
             {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={narrow ? 18 : 20} /> : <span className="rd-swq" style={{ background: area.color, width: 12, height: 12 }} />}
             <h1 className="rd-h1 rd-tr">{area.name}</h1>
             {!narrow && <span className={cx("rd-phead-sub rd-tr", overview && "jh-sub")}>{sub}</span>}
+            {!narrow && overview && <GhostButton sessions={sessions} onOpen={onSession} />}
           </header>
           {narrow && <p className="rd-phead-sub rd-tr">{sub}</p>}
         </>
@@ -488,11 +491,20 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   // Hermes by default; T3 only where a Bereich has its repository. In a Bereich that is its own repo, on
   // Jeff's page the repo picks the Bereich (one repo belongs to one Bereich, so nothing is offered twice).
   const t3Areas = areas.filter((a) => a.repo);
-  const [t3, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  const [t3Pick, setT3] = useState<string | null>(null); // the Bereich whose repo a T3 session works in
+  // The ghost is on (Ghost.tsx): the next chat is a Wegwerf-Chat, always Hermes, without Bereich and project.
+  const ghostOn = useGhostMode();
+  const ghost = ghostOn && overview && !narrow;
+  const t3 = ghost ? null : t3Pick;
+  useEffect(() => {
+    if (!overview || narrow) return;
+    ghostText.take = () => text;
+    return () => void (ghostText.take = () => "");
+  }, [overview, narrow, text]);
   // The slash menu of the start composer: Hermes' commands (a new session starts on the default profile), and
   // Jeff's own /t3 where a repo is there for it. With T3 picked there is no menu: T3 offers no commands.
   const hermesCommands = useCommands("default");
-  const canT3 = overview ? t3Areas.length === 1 : !!area.repo;
+  const canT3 = ghost ? false : overview ? t3Areas.length === 1 : !!area.repo;
   const startCommands = hermesCommands && canT3 ? [{ name: "t3", desc: "Den Auftrag in T3 Code starten" }, ...hermesCommands] : hermesCommands;
   // The project of the next session. In a project's view that project; in the Bereich "Automatisch" once it has an
   // open project (the small model picks, server/projects/auto.ts), else none. Alex's own pick always wins and holds
@@ -524,11 +536,12 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   // ⌘J on Jeff's page itself (not in the narrow list beside a session, which ⌘J leaves): the cursor goes here.
   useAskFocus(overview && !narrow, () => fileIn.current?.parentElement?.querySelector<HTMLElement>(".rd-cw textarea"));
   // On Jeff's page nothing is chosen: Jeff sorts the session himself after its start (server/projects/triage.ts).
-  const sorts = (target: string | null) => overview && !target;
+  const sorts = (target: string | null) => overview && !target && !ghost;
   const start = async (raw: string) => {
     let t = raw;
     let target = t3;
     if (/^\/t3\b/i.test(t)) {
+      if (ghost) return ghostSay("Im Wegwerf-Chat gibt es kein T3.");
       t = t.replace(/^\/t3\b\s*/i, "");
       target = overview ? (t3 ?? (t3Areas.length === 1 ? t3Areas[0].id : null)) : area.repo ? area.id : null;
       if (!target) return info(overview ? "Wähl im Composer, in welchem Repo T3 arbeiten soll." : `Für ${area.name} ist kein Repo für T3 eingetragen.`);
@@ -543,7 +556,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
       // SCRATCH: a T3 "No project" thread (its own folder under ~/.t3/scratch), on Jeff's page without a Bereich.
       const scratch = target === SCRATCH;
       const inArea = scratch ? null : (target ?? (area.id || null));
-      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(inArea === area.id && pick ? { project: pick } : sorts(target) ? { project: AUTO_PROJECT } : {}) });
+      const r = await startSession({ title: (t.split("\n").filter((l) => !l.startsWith(">")).join(" ").trim() || files[0]?.name || "Zitat").split(/\s+/).slice(0, 8).join(" "), titleSource: "derived", area: inArea, prompt, ...(target ? { harness: "t3" } : {}), ...(scratch ? { scratch: true } : {}), ...(ghost ? { ghost: true } : inArea === area.id && pick ? { project: pick } : sorts(target) ? { project: AUTO_PROJECT } : {}) });
       setAtts([]);
       onSession(r.id);
     } catch (e) {
@@ -570,16 +583,17 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
   return (
     <>
         <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(Array.from(e.target.files)), (e.target.value = ""))} />
+        {ghost && <GhostLine />}
         <Composer
           placeholder={t3 ? `Auftrag für T3 in ${areas.find((a) => a.id === t3)?.repo ?? "eigenem Ordner"}` : `Nachricht an ${agent}${!overview && projectName(pick) ? ` · ${projectName(pick)}` : ""}`}
           value={text}
-          onChange={(v) => (setText(v), !t3 && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
+          onChange={(v) => (setText(v), !t3 && !ghost && /^\/t3\s/i.test(v) && (overview ? t3Areas.length === 1 : !!area.repo) && (setT3(overview ? t3Areas[0].id : area.id), setText(v.replace(/^\/t3\s/i, ""))))}
           multiline
           stack
           onSend={(t) => void start(t)}
           commands={t3 ? null : startCommands}
           // Beside an open session the call belongs to it (Alex, 21 Dec); on Jeff's page it is the phone (lib/phone.ts).
-          onCall={origin ? () => void callFrom(origin) : overview ? () => void callJeff() : undefined}
+          onCall={origin ? () => void callFrom(origin) : overview && !ghost ? () => void callJeff() : undefined}
           attach={() => fileIn.current?.click()}
           onFiles={addFiles}
           canSend={atts.length > 0 && !uploading.length}
@@ -613,7 +627,7 @@ export function StartComposer({ area, areas, sessions, agent, project, onSession
             )
           }
           lead={!overview && (projects.length > 0 || !!pj?.vault) ? <ProjectPick projects={pickable(projects, pick)} value={pick} auto={hasOpen} onChange={setPick} onCreate={pj?.vault ? (t) => newProject(area.id, t) : undefined} /> : undefined}
-          tool={overview || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
+          tool={(overview && !ghost) || area.repo ? <HarnessPick areas={overview ? t3Areas : [area]} scratch={overview} value={t3} onChange={setT3} /> : undefined}
         />
     </>
   );

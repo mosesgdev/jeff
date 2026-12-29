@@ -4837,6 +4837,71 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-aask .rd-chip::before {
   inset: calc(-1 * var(--s15)) calc(-1 * var(--s1));
 }
+/* The Wegwerf-Chat (views/Ghost.tsx), all monochrome: the ghost top right in the empty chat (28px, 40px to hit; filled
+   while on), its line above the field, and a dashed edge round the field below that line. */
+.rd .rd-ghost {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-icon);
+  min-width: var(--h-sm);
+  height: var(--h-sm);
+  margin-left: auto;
+  border-radius: var(--r-ctl);
+  color: var(--ink2);
+  font-size: var(--t-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--d1),
+    color var(--d1),
+    scale var(--d1) var(--ease);
+}
+.rd .rd-ghost::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.rd .rd-ghost:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rd .rd-ghost:is(.on, .open) {
+  background: var(--sel);
+  color: var(--ink);
+}
+.rd .rd-ghost.open {
+  padding: 0 var(--pad-ctl-sm) 0 var(--s15);
+}
+.rd .rd-ghost:active {
+  scale: var(--press);
+}
+.rd .rd-ghost-i {
+  flex: none;
+}
+.rd .rd-ghost-i :is(.fill, .eyes) {
+  transition: opacity var(--d1);
+}
+.rd .rd-ghost-i .fill,
+.rd .rd-ghost:is(.on, .open) .eyes {
+  opacity: 0;
+}
+.rd .rd-ghost:is(.on, .open) .fill {
+  opacity: 1;
+}
+.rd .rd-aask.ghost.start {
+  max-width: none;
+}
+.rd .rd-stage .rd-aask.ghost ~ .rd-cw > .rd-pill:is(*, :focus-within, .is-f) {
+  outline: 1px dashed var(--ink3);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.rd .rd-stage .rd-aask.ghost ~ .rd-cw > .rd-pill:focus-within {
+  outline-color: var(--ink2);
+}
 /* what Alex just sent, at once, while the new session starts (and "Automatisch" picks its project) */
 .rd .rd-sending {
   display: flex;

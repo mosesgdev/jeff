@@ -779,7 +779,7 @@ function Frame({ ws }: { ws: JeffConfig }) {
           user={ws.user.name}
           agent={ws.agent.name}
           jeffMode={jeffMode}
-          running={sessions.filter((s) => s.state === "running").length}
+          running={sessions.filter((s) => s.state === "running" && !s.ghost).length}
           onOpen={openItem}
           onSession={toSession}
           onArea={(id) => setView(`bereich:${id}`)}

@@ -429,6 +429,15 @@ question above, 44pt capsules below it, between the pill and the composer, on th
 leads to the project (only a Bereich: opens the ••• sheet), which has "Projekt" and "Bereich"; "Ausgeblendet" is a group of the same sheet in Jeff's chat. A Bereich
 set while the chat is open never swaps the chat or its half-typed words.
 
+**Wegwerf-Chat (Alex, 29 Dec).** One small component (`views/Ghost.tsx`), all monochrome. The ghost button is 28px (40px to
+hit) at the right end of the head of Jeff's page: an outline with eyes when off; on, filled with the eyes as holes on `--sel`.
+While a chat is open it carries words: "Wegwerf-Chat offen", "Wegwerf-Chat wartet auf dich". Above the composer stands one
+line on its left edge, "Wegwerf-Chat. Er steht in keiner Liste.", in the chat itself followed by "Behalten" and "Beenden"
+(28px chips, the same row as Jeff's question about the Bereich). The field has a dashed 1px edge (`--ink3`, `--ink2` with
+the cursor in it) instead of its ring. Hermes/T3 pick and call are gone while it is on. iPhone and iPad
+(`Views/Ghost.swift`): a 44pt glass circle left of •••, filled with ink when on, a capsule "Offen" / "Wartet" while one is
+open; the same line, 44pt capsules under it, the composer's edge dashed 1.5pt.
+
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
 "Erledigt" is only the name of the action that closes a session. The UX-Rundgang fails on "Erledigt" as a status.
 

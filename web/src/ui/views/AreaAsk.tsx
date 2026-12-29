@@ -7,6 +7,7 @@ import type { AreaLook } from "../areas.ts";
 import type { CtxItem } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
 import { Chip, Swatch } from "../ui.tsx";
+import { GhostRow } from "./Ghost.tsx";
 
 const fail = (e: unknown) => info(e instanceof Error ? e.message : String(e));
 
@@ -17,6 +18,7 @@ export function AreaAsk({ s, areas }: { s: Session; areas: AreaLook[] }) {
     p.catch(fail).finally(() => setBusy(false));
   };
   const known = (s.areaAsk ?? []).flatMap((o) => { const a = areas.find((x) => x.id && x.id === o.area); return a ? [{ ...o, a }] : []; });
+  if (s.ghost) return <GhostRow s={s} />;
   if (s.autoHidden)
     return (
       <div className="rd-aask">
