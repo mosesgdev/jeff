@@ -350,6 +350,16 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   10 s, 15 minutes at most, one call at a time), so no voice session runs on unseen. The watch plays half duplex
   (Alex stops Jeff with a tap: `cut`), and reports each call (route, engine, frame counts, a crash's reason) through
   the iPhone into the server log (`/api/voice/watch/report`). Details: `ios/README.md`.
+  **The call's Unter-Sessions (29 Dec, `web/src/lib/callStand.ts`, Swift twin `ios/Jeff/Core/CallStand.swift`, same rules and
+  words):** before, the voice got only the answer to its own hand-off, so it knew nothing of what Jeff had started. Now a
+  pure state machine looks at the session list every 250 ms: children of the call's session go to the voice as
+  `session.thinking.append` (documented as not spoken; whole each time, 1.5 s bundled, at most ten titles, no content), news
+  as one `session.commentary.append` (spoken), `delegation_id: null`. OpenAI documents neither a turn end nor that commentary waits for a pause,
+  so the pause is measured here: 1.5 s without a transcript delta and without sound (WebRTC levels, the watch's PCM).
+  `session.instructions.append` is not used: it may interrupt speech. "Only when I say Jeff" is also heard in Alex's
+  transcript, because commentary makes the voice speak; then the news goes as thinking. Later answers of Jeff are told
+  from the ones to a hand-off by their text. A refused append (`stand_…`) never ends the call. The watch: the iPhone names
+  the call's session (`Kind.session`), the server looks at its own list.
   On the web the call belongs to the app, not to a view (28 Dec): `web/src/lib/gptlive.ts` holds the one line (a second
   start does nothing while it runs; mute and hanging up work at once, also in a hidden window),
   `web/src/lib/phone.ts` says who is called (`callJeff` = its own session without Bereich, `callFrom(session)` = linked)

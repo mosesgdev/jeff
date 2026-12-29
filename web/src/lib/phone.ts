@@ -4,15 +4,17 @@
 //   is made with the first hand-off to Jeff, and the view never jumps there (the call bar opens it).
 // - callFrom(session): started beside an open session: its own session too, linked to that one (voiceFrom) and in its
 //   Bereich and project; its first message carries the origin's context (voiceOrigin.ts).
+// - When the line breaks (Alex did not hang up), the next call from the same place soon after goes on in that session:
+//   its Unter-Sessions run on, and what happened meanwhile is told (callStand.ts).
 // Every hand-off says where Alex is right now (place.ts), hidden in the transcript.
 import { stillAttachment } from "./attach.ts";
 import { post, shell } from "./api.ts";
 import { fileRef } from "./fileref.ts";
 import { inCall, liveNow, onLiveChange, setLiveSession, startLive, stopLive, toggleMute, toggleShare, type LiveOrigin } from "./gptlive.ts";
 import { askAndWait, readChat } from "./hermes.ts";
-import { holdReload } from "./live.ts";
+import { holdReload, liveOnline } from "./live.ts";
 import { placeHint, type Place } from "./place.ts";
-import { markRead, sessionNow, startSession, waitAnswer, type Session } from "./sessions.ts";
+import { markRead, sessionNow, sessionsNow, startSession, waitAnswer, type Session } from "./sessions.ts";
 import { withOrigin } from "./voiceOrigin.ts";
 
 let place: Place | null = null;
@@ -21,6 +23,11 @@ export const setPlace = (p: Place) => void (place = p);
 
 /** What the voice knows about a call from anywhere (server/voice liveInstructions, at most 400 characters). */
 const ANYWHERE = "Jeffs App. Alex ruft von überall an und wechselt dabei die Ansicht. Du siehst sie nicht, Jeff erfährt bei jeder Übergabe, welche Seite und Session offen ist. Sagt Alex „hier“, „das hier“ oder „diese Session“, gib es an Jeff weiter, statt nachzufragen.";
+
+/** The call whose line broke last: from where, its session, when. */
+let broken: { origin: string | null; id: string; at: number } | null = null;
+const GOES_ON_MS = 10 * 60_000;
+const GOES_ON = "Die Verbindung war abgerissen, dasselbe Gespräch mit Alex geht jetzt weiter. Was davor war, weiß Jeff. ";
 
 const short = (t: string) => (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + " …" : t);
 
@@ -37,7 +44,10 @@ function heard(id: string, t0: number) {
 
 function call(origin: string | null): Promise<boolean> {
   // The call's session, made once; what Alex says while it is being made waits for it.
-  let made: Promise<Session> | null = null;
+  const was = broken && broken.origin === origin && Date.now() - broken.at < GOES_ON_MS ? broken : null;
+  const old = was ? sessionNow(was.id) : null;
+  const on = old && !old.archived && !old.closedAt ? old : null;
+  let made: Promise<Session> | null = on && Promise.resolve(on);
   let over = false;
   const later = async (t: string, still: Blob | null) => {
     const s = await made!;
@@ -76,11 +86,19 @@ function call(origin: string | null): Promise<boolean> {
     return answer;
   };
   // The call is over: its origin gets a quiet note with the call's session (server/voice /api/voice/ended).
-  const onEnd = () => {
+  const onEnd = (broke: boolean) => {
     over = true;
+    const id = liveNow()?.session;
+    broken = broke && id ? { origin, id, at: Date.now() } : liveNow()?.phase === "connecting" ? was : null; // not even connected: try again
     if (origin) made?.then((s) => post("/api/voice/ended", { session: s.id })).catch(() => {});
   };
-  return startLive({ ask, onEnd, ...(origin ? { origin } : { context: ANYWHERE }) });
+  // A later answer of Jeff's the voice says counts as heard, like the one to a hand-off.
+  const told = (at: number) => {
+    const s = over ? null : liveNow()?.session;
+    if (s) void markRead(s, at).catch(() => {});
+  };
+  const context = [on && GOES_ON, !origin && ANYWHERE].filter(Boolean).join("");
+  return startLive({ ask, onEnd, told, session: on?.id, since: on ? was!.at : null, stand: () => ({ sessions: sessionsNow(), online: liveOnline() }), ...(origin ? { origin } : {}), ...(context ? { context } : {}) });
 }
 
 /** "Jeff anrufen": from anywhere, belongs to nothing. While a call runs it does nothing (false). */

@@ -27,6 +27,9 @@ export const Kind = {
   cut: 7,
   // iPhone → server: Jeff's answer to a delegation, JSON {id, text}
   answer: 6,
+  // iPhone → server: the session the call's questions go to, JSON {id}, as soon as it is known. How its Unter-Sessions
+  // stand the voice then hears from this server's own list (web/src/lib/callStand.ts).
+  session: 8,
   // server → watch (via the iPhone)
   state: 20,
   voice: 21,

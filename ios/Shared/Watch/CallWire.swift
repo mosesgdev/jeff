@@ -17,6 +17,9 @@ enum CallKind: UInt8, Sendable {
   case cut = 7
   /// iPhone → server: Jeff's answer to a delegation, JSON {id, text}.
   case answer = 6
+  /// iPhone → server: the session the call's questions go to, JSON {id}; the server tells the voice how its
+  /// Unter-Sessions stand.
+  case session = 8
   // server → watch
   case state = 20, voice = 21, line = 23, ended = 24, failed = 25
   /// server → iPhone only: the voice model hands a question to Jeff, JSON {id, text}.

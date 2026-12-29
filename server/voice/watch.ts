@@ -13,6 +13,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { refuse } from "../core/guard.ts";
+import { CallStand, type StandSession } from "../../web/src/lib/callStand.ts";
 import { FRAME_SAMPLES, Kind, RATE, Reorder, State, coder, decodeAudio, encodeAudio, frame, json, parse, peak, readJson, silenceAudio } from "./watchWire.ts";
 
 export const MAX_MS = 15 * 60_000;
@@ -26,6 +27,8 @@ const QUIET = 48;
 const HANGOVER = 8;
 /** An input frame this loud has speech in it (only for the latency in the log). */
 const SPOKEN = 1000;
+/** How often the call looks at its Unter-Sessions. */
+const STAND_MS = 250;
 
 export type CallSetup = {
   key: () => string;
@@ -36,6 +39,8 @@ export type CallSetup = {
   maxMs?: number;
   idleMs?: number;
   askMs?: number;
+  /** The server's sessions: the voice hears how those of the call stand. */
+  sessions?: () => readonly StandSession[];
   log?: (line: string) => void;
 };
 
@@ -79,6 +84,12 @@ export class WatchCall {
   private voiced = 0;
   /** Alex stopped Jeff (`cut`): his voice and words are dropped until his turn is over. */
   private cutting = false;
+  /** The call's Unter-Sessions (callStand.ts), from the moment the iPhone has named its session. */
+  private stand: CallStand | null = null;
+  private session: string | null = null;
+  private standNo = 0;
+  private micLoud = false;
+  private voiceLoud = false;
 
   private phone: WebSocket;
   private call: number;
@@ -148,6 +159,26 @@ export class WatchCall {
     );
   }
 
+  /** An iPhone app from before says no session: then the voice knows nothing of them, as before. */
+  private startStand() {
+    if (this.stand || !this.started || !this.session || !this.s.sessions) return;
+    const append = (type: string, content: string) => this.toAi({ type, event_id: `stand_${++this.standNo}`, delegation_id: null, content });
+    const stand = (this.stand = new CallStand({ know: (t) => append("session.thinking.append", t), say: (t) => append("session.commentary.append", t) }));
+    // The question that made the session is on its way already.
+    for (const _ of this.asks) stand.asked(Date.now());
+    let list: readonly StandSession[] = [];
+    let readAt = 0;
+    const tick = () => {
+      if (this.done) return;
+      const now = Date.now();
+      if (now - readAt >= 1000) ((list = this.s.sessions!()), (readAt = now));
+      stand.tick({ now, sessions: list, call: this.session, online: true, mic: this.micLoud, voice: this.voiceLoud });
+      this.micLoud = this.voiceLoud = false;
+    };
+    tick();
+    this.timers.push(setInterval(tick, STAND_MS));
+  }
+
   /** A frame from the iPhone. */
   take(b: Buffer) {
     const f = parse(b);
@@ -183,6 +214,11 @@ export class WatchCall {
         if (a?.id && typeof a.text === "string") this.answer(a.id, a.text);
         return;
       }
+      case Kind.session: {
+        const id = readJson<{ id?: unknown }>(f)?.id;
+        if (typeof id === "string" && id) this.session = id.slice(0, 200);
+        return this.startStand();
+      }
       case Kind.hangup: {
         // {by, why, link}: who hung up and why (codes, no words of the conversation), the watch's link counts.
         // Older watches sent the link counts alone.
@@ -202,6 +238,7 @@ export class WatchCall {
       if (peak(pcm) > SPOKEN) {
         this.lastIn = Date.now();
         this.answered = false;
+        this.micLoud = true;
       }
       this.toAi({ type: "session.input_audio.append", audio: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64") });
     }
@@ -214,11 +251,12 @@ export class WatchCall {
     this.asks.delete(id);
     // At most ~500 tokens go back; the voice summarises anyway (as GPTLive.swift).
     this.toAi({ type: "session.commentary.append", event_id: `jeff_${id}`.slice(0, 60), delegation_id: id, content: text.slice(0, 1800) });
+    this.stand?.answered(text, Date.now());
     if (!this.asks.size) this.state(State.listening);
   }
 
   private fromAi(d: Buffer) {
-    let e: { type?: string; delta?: string; delegation?: { id?: string }; delegation_id?: string; error?: { message?: string; code?: string }; client_event_id?: string; usage?: { seconds?: number } };
+    let e: { type?: string; delta?: string; delegation?: { id?: string }; delegation_id?: string; error?: { message?: string; code?: string; client_event_id?: string }; client_event_id?: string; usage?: { seconds?: number } };
     try {
       e = JSON.parse(d.toString("utf8"));
     } catch {
@@ -231,13 +269,16 @@ export class WatchCall {
         this.started = true;
         this.listenedAt = Date.now();
         this.log(`started after ${Date.now() - this.t0} ms`);
+        this.startStand();
         return this.state(State.listening);
       case "session.output_audio.delta":
         return this.voice(Buffer.from(e.delta ?? "", "base64"));
       case "session.input_transcript.delta":
         this.heard += e.delta ?? "";
+        this.stand?.heard(e.delta ?? "", Date.now());
         return;
       case "session.output_transcript.delta":
+        this.stand?.spoke(e.delta ?? "", Date.now());
         if (this.cutting) return;
         return this.toPhone(frame(Kind.line, this.call, e.delta ?? ""));
       case "session.delegation.created": {
@@ -248,6 +289,7 @@ export class WatchCall {
         if (h) this.lastHeard = h;
         this.heard = "";
         this.asks.set(id, setTimeout(() => this.answer(id, "Jeff braucht dafür länger. Seine Antwort kommt als Mitteilung aufs iPhone."), this.s.askMs ?? ASK_MS));
+        this.stand?.asked(Date.now());
         this.state(State.thinking);
         this.toPhone(json(Kind.delegate, this.call, { id, text }));
         return;
@@ -261,7 +303,8 @@ export class WatchCall {
         return this.end(null, undefined, "GPT Live: Sitzung zu");
       case "error":
         // A refused command of ours (it names it) does not end the call; anything else does.
-        if (e.client_event_id && this.started) return this.log(`refused ${e.client_event_id}: ${e.error?.message ?? ""}`);
+        const mine = e.client_event_id ?? e.error?.client_event_id;
+        if (mine && this.started) return this.log(`refused ${mine}: ${e.error?.message ?? ""}`);
         return this.fail(liveProblem(null, e.error?.code, e.error?.message));
     }
   }
@@ -283,7 +326,7 @@ export class WatchCall {
           this.cutting = false;
           continue;
         }
-      } else this.quietFrames = 0;
+      } else ((this.quietFrames = 0), (this.voiceLoud = true));
       if (this.cutting) continue;
       if (this.quietFrames === 0 && !this.answered && this.lastIn) {
         this.answered = true;

@@ -99,6 +99,9 @@ actor WatchActions {
     }
   }
 
+  /// The session a call's questions go to, if there is one already.
+  var chatSession: String? { server.chatSession }
+
   /// The complication's bit after the last snapshot (nil before the first).
   private(set) var lastNeed: Bool?
 
@@ -156,7 +159,8 @@ actor WatchActions {
   /// A call's delegation (Shared/Watch/CallWire.swift): Alex's words go to Jeff's chat session (the same one as the
   /// Jeff chat and GPT Live on the iPhone; started if there is none) and his answer comes back for the voice to
   /// say: his last answer in full, his question, or what went wrong. Never thrown: the voice always gets words.
-  func delegate(_ text: String, poll: Duration = .milliseconds(1500), limit: Double = 110) async -> String {
+  /// `at`: hears the session as soon as it is known.
+  func delegate(_ text: String, at: @Sendable (String) -> Void = { _ in }, poll: Duration = .milliseconds(1500), limit: Double = 110) async -> String {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty else { return "Ich habe nichts verstanden." }
     let t0 = now()
@@ -176,6 +180,7 @@ actor WatchActions {
     } catch {
       return "Das ging nicht an Jeff: \(error.localizedDescription)"
     }
+    at(id)
     let end = Date().addingTimeInterval(limit)
     while Date() < end {
       try? await Task.sleep(for: poll)

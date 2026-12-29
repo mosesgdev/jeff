@@ -31,6 +31,21 @@ const change = (s: any, p: object) => {
   live({ t: "session.changed", session: { ...s } });
 };
 const reply = (s: any) => setTimeout(() => change(s, { state: "replied", stateAt: Date.now(), preview: "Erledigt.", answer: "Erledigt." }), 80);
+/** Unter-Sessions of the call's session (the newest one started here), new or changed. */
+W.kids = (list: any[]) => {
+  const top = sessions.find((s) => /^hermes~neu/.test(s.id))!.id;
+  for (const k of list) {
+    let s = sessions.find((x) => x.id === k.id);
+    if (!s) sessions = [(s = { ...ses(k.native, k.title, null, null, 0), parent: top, answer: undefined, preview: undefined }), ...sessions];
+    change(s, { ...k, stateAt: Date.now() });
+  }
+};
+/** Jeff answers in the call's session without a hand-off (an Unter-Session reported back). */
+W.jeff = (text: string) => {
+  const s = sessions.find((x) => /^hermes~neu/.test(x.id))!;
+  change(s, { state: "running", stateAt: Date.now() });
+  setTimeout(() => change(s, { state: "replied", stateAt: Date.now(), preview: text, answer: text }), 80);
+};
 const people = { a: { name: "Mara", bot: false } };
 const chan = { id: "ch-allgemein", name: "allgemein", dm: false, priv: false, member: true, members: ["a"], role: "member", lastAt: T / 1000, area: null, unread: 0 };
 const GET: Record<string, () => unknown> = {

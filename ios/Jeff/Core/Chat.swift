@@ -207,11 +207,19 @@ final class Chat {
   func take() -> Bool { defer { wanted = false }; return wanted }
 }
 
+extension StandSource {
+  static func of(_ store: Store, since: Double? = nil, _ session: @escaping @MainActor () -> String?) -> StandSource {
+    StandSource(session: session, sessions: { store.sessions }, online: { store.online }, since: since)
+  }
+}
+
 extension GPTLive {
   /// A call in a new conversation of its own.
   func talk(_ target: NewTarget, _ store: Store) {
-    let talk = NewTalk(target: target)
-    let context = talk.context(store)
+    let on = inCall ? nil : NewTalk.goesOn(target, brokeAt: brokeAt, store)
+    let talk = on ?? NewTalk(target: target)
+    let context = on == nil ? talk.context(store) : "Die Verbindung war abgerissen, dasselbe Gespräch mit Alex geht jetzt weiter. Was davor war, weiß Jeff. \(talk.context(store))"
+    let since = on == nil ? nil : brokeAt
     #if DEBUG
     // Debug builds only, `JeffLiveDry YES`: the call's screen with made-up audio instead of a real GPT Live session;
     // the log says where the conversation would start.
@@ -221,7 +229,9 @@ extension GPTLive {
       return
     }
     #endif
-    Task { await start(context: context) { text, still in try await talk.ask(text, still: still, store: store) } }
+    guard !inCall else { return }
+    NewTalk.last = talk
+    Task { await start(context: context, stand: .of(store, since: since) { talk.sessionId }) { text, still in try await talk.ask(text, still: still, store: store) } }
   }
 }
 
@@ -231,6 +241,14 @@ extension GPTLive {
 /// the lists like any other session (spoken: `voice`).
 @MainActor final class NewTalk {
   let target: NewTarget
+  /// The conversation of the last call.
+  static var last: NewTalk?
+  /// The last call from here if its line broke in the last 10 minutes: its session goes on, with its Unter-Sessions.
+  static func goesOn(_ t: NewTarget, brokeAt: Double?, _ store: Store) -> NewTalk? {
+    guard let last, let brokeAt, last.target == t, Date.now.timeIntervalSince1970 * 1000 - brokeAt < 10 * 60_000,
+          let id = last.sessionId, let s = store.sessions.first(where: { $0.id == id }), s.archived != true, s.closedAt == nil else { return nil }
+    return last
+  }
   private(set) var sessionId: String?
   /// Starts the session on the server (replaced in tests).
   let start: @MainActor ([String: any Sendable]) async throws -> Session
