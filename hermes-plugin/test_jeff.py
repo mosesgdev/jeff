@@ -40,6 +40,27 @@ class SessionSend(unittest.TestCase):
         self.assertNotIn("result", out)
 
 
+class ProjectAsk(unittest.TestCase):
+    def test_asks_read_only_with_the_calling_session(self):
+        calls = []
+
+        def fake(method, path, body=None, timeout=150):
+            calls.append((method, path, body))
+            return {"found": True, "say": "ok"}
+
+        with mock.patch.object(jeff, "_call", fake):
+            out = json.loads(jeff.jeff_project_ask({"project": "Mobile", "question": "Was ist für Prod live?"}, session_id="orch"))
+            jeff.HANDLERS["jeff_project_ask"]({"project": "Mobile", "question": "x", "area": "immo"})
+        self.assertEqual(out["say"], "ok")
+        self.assertEqual(calls[0], ("GET", "/api/agent/projects/ask?project=Mobile&question=Was+ist+f%C3%BCr+Prod+live%3F&caller=orch", None))
+        self.assertEqual(calls[1][1], "/api/agent/projects/ask?project=Mobile&question=x&area=immo")
+
+    def test_the_rule_is_in_the_description(self):
+        d = jeff.SCHEMAS["jeff_project_ask"]["description"]
+        for x in ("Frag Projekt X", "HERE", "source and date", "newer one counts", "Never send a message", "never guess"):
+            self.assertIn(x, d)
+
+
 class WhatsAppSend(unittest.TestCase):
     def run_tool(self, fn, args, reply, **kw):
         calls = []

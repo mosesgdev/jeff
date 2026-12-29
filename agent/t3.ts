@@ -11,6 +11,8 @@
 //       orchestration.subscribeThread  one thread: a snapshot, then its events (messages, tool calls, subagents, requests)
 //       orchestration.dispatchCommand  runtime-request.respond (approval), thread.stop
 //       secrets.answerRequest          a secret card: { threadId, turnItemId, answer: save | decline }
+//     subscribeThread's snapshot is bounded (about the last 70 items, `hasMoreHistory`): the whole transcript comes from
+//     GET /api/orchestration/threads/<id>/transcript (read-only, T3 refuses more than 50 MB).
 //   - Send: `t3 thread send <id> -` (queues as the next turn), the documented way and what the bridges use.
 //   - Fallback while the socket is down: `t3 thread list` / `t3 thread show`, polled.
 import { execFile } from "node:child_process";
@@ -553,10 +555,42 @@ export function t3Adapter(opts: T3Options = {}): SessionAdapter {
     };
   }
 
+  /** The whole thread through T3's transcript endpoint; a T3 without it: the bounded snapshot, `complete: false`. */
+  async function transcript(native: string): Promise<{ items: SessionItem[]; complete: boolean }> {
+    const at = origin();
+    if (!at || !open) throw new Error("T3 läuft nicht");
+    for (let i = 0; ; i++) {
+      const r = await fetch(`${at}/api/orchestration/threads/${encodeURIComponent(native)}/transcript`, { headers: { Authorization: `Bearer ${await bearer()}`, "x-t3-orchestration-protocol": "2" }, signal: AbortSignal.timeout(15_000) });
+      if (r.ok) {
+        const d = (await r.json()) as Json;
+        const items = ((d.items ?? []) as Json[]).map((row) => row?.item && toItem(row.item, new Map())).filter((x): x is SessionItem => !!x);
+        return { items, complete: true };
+      }
+      if (r.status === 401 && i === 0) {
+        token = null;
+        continue;
+      }
+      const why = await r.text().catch(() => "");
+      if (/thread_not_found/.test(why)) throw new Error("T3 kennt den Thread nicht mehr");
+      if (r.status !== 404 && !/thread_transcript_too_large/.test(why)) throw new Error(`T3-Verlauf: HTTP ${r.status}`);
+      return new Promise((ok, no) => {
+        let off: (() => void) | null = null;
+        const t = setTimeout(() => (off?.(), no(new Error("T3 hat den Verlauf nicht rechtzeitig gegeben"))), 15_000);
+        off = followLive(native, (e) => {
+          if (e.type !== "snapshot") return;
+          clearTimeout(t);
+          queueMicrotask(() => off?.());
+          ok({ items: e.items, complete: !e.more });
+        });
+      });
+    }
+  }
+
   void connect();
 
   return {
     id,
+    transcript,
     harness: "t3",
     live: () => open,
     async list() {

@@ -278,6 +278,15 @@ address says it: `bereich:<area>/<project>|koordinator` keeps the Bereich's list
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
 the two tabs as their own views; a tap on a coordinated project opens the conversation, its head pill the project's page.
 
+**Ein anderes Projekt fragen (Alex, 29 Dec).** "Frag Mobile, was seit gestern live ist", said in any Hermes session:
+the agent there reads the other project itself (Hermes tool `jeff_project_ask`) and answers in the same chat, with
+source and date. One call searches the whole project in any Bereich: its page, the coordinator's conversation and every
+session, Hermes and T3, also closed ones (archived only when nothing else fits, throwaway and private chats never). It
+gives dated excerpts, not a summary, at most 6,000 characters, and says when nothing was found or something could not be
+read (the MacBook away). A question without a topic ("wie ist der Stand") gives the newest answers, the coordinator's
+first. When sources contradict each other the newer one counts. It is no channel between projects: nothing is sent,
+started or marked as read. An ambiguous name is refused with the candidates. Handing over work stays jeff_start_session.
+
 **Artefakte einer Session (Alex, 29 Dec).** Beside a session a tab "Artefakte, N" lists what exactly this session
 published, newest first (`GET /api/projects/artifacts/session?id=`), also without a project or a Bereich; without
 artifacts there is no tab. iPhone and iPad: the Unter-Sessions button's sheet has both; with artifacts only it shows them.

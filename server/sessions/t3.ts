@@ -2,6 +2,7 @@
 // reached from mini1 over the reverse tunnel). Its surface: GET <base> (list), GET <base>/watch (SSE
 // "something changed"), POST <base>/start|send|stop. State comes from the list after each change.
 import type { Found } from "../../web/src/lib/answerArtifacts.ts";
+import type { Searched } from "../../agent/search.ts";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -318,6 +319,17 @@ export class T3Harness implements Harness {
     if (r.status === 404 && d.v === undefined) return null;
     if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
     return Array.isArray(d.found) ? d.found : null;
+  }
+
+  /** The whole thread searched for terms by the agent (agent/search.ts), read-only. An agent older than that way: null. */
+  async search(native: string, terms: string[]): Promise<(Searched & { complete: boolean }) | null> {
+    const q = new URLSearchParams([["id", native], ...terms.map((t) => ["q", t])]);
+    const r = await fetch(this.base() + `/search?${q}`, { headers: this.headers(), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (!r) throw new Error(`${this.host.label} ist nicht erreichbar`);
+    const d: any = await r.json().catch(() => ({}));
+    if (r.status === 404 && d.v === undefined) return null;
+    if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+    return d;
   }
 
   async work(native: string) {

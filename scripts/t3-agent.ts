@@ -19,6 +19,8 @@
 //   GET  /sessions/artifacts?id  { v: 1, found }: every Claude artifact in all of the thread's answers, searched in
 //                             full (web/src/lib/answerArtifacts.ts); only what was found, not the transcript
 //                             (&turns=1: also its last turns, for a voice call started from the thread)
+//   GET  /sessions/search?id&q=…&q=…  { v: 1, complete, messages, df, hits, recent }: the whole thread searched for terms
+//                             (agent/search.ts); short cut-outs with role and time, read-only. At most 3 threads at once
 //   GET  /sessions/file?path  a file a thread shows (T3 attachments, screenshots, documents for the viewer)
 //
 // A thread it started that fails on team-immo's rate limit is moved to team-make and resumed once (agent/fallback.ts).
@@ -40,6 +42,8 @@ import { macProcs } from "../agent/claudeproc.ts";
 import { usageReader } from "../agent/usage.ts";
 import { startWithModel } from "../agent/model.ts";
 import { sessionId, splitId, type SessionItem } from "../agent/types.ts";
+import { limiter, searchEntries, type Entry } from "../agent/search.ts";
+import { stripAppNote } from "../web/src/lib/appNote.ts";
 import { artifactsOfItems, type Found } from "../web/src/lib/answerArtifacts.ts";
 
 const PORT = Number(process.env.JEFF_T3_AGENT_PORT ?? 4322);
@@ -309,6 +313,16 @@ function threadArtifacts(native: string): Promise<Found[] | null> {
   });
 }
 
+/** What start() below every task adds for the thread. */
+const START_NOTE = /\n+---\nStarted from the Jeff app\.[\s\S]*$/;
+const oneOfThree = limiter(3);
+/** The whole thread searched for terms: what was written in it, without the app's hidden notes, never tool output. */
+async function searchThread(native: string, terms: string[]) {
+  const { items, complete } = await oneOfThree(() => t3.transcript!(native));
+  const entries: Entry[] = items.flatMap((x) => (x.kind === "user" || x.kind === "assistant" ? [{ role: x.kind, text: x.kind === "user" ? stripAppNote(x.text).replace(START_NOTE, "") : x.text, at: x.at || null }] : []));
+  return { v: 1, complete, ...searchEntries(entries, terms, { hits: 6, recent: 3 }) };
+}
+
 /** One look at a thread's transcript: its last words and the question it waits on (snapshot, then off). */
 function digest(native: string, withTurns = false): Promise<{ turns?: { role: "user" | "assistant"; text: string }[]; first: string | null; last: string | null; ask: { id?: string; question: string; options: { label: string; description?: string }[]; multi?: boolean } | null; asks: number; secret: { label: string; reason: string } | null }> {
   return new Promise((ok) => {
@@ -385,6 +399,11 @@ const server = createServer(async (req, res) => {
       if (splitId(id)[0] !== "t3") return reply(404, { v: 1, error: "Session nicht gefunden" });
       const found = await threadArtifacts(splitId(id)[1]);
       return found ? reply(200, { v: 1, found }) : reply(504, { v: 1, error: "T3 hat den Verlauf nicht rechtzeitig gegeben" });
+    }
+    if (req.method === "GET" && url.pathname === "/sessions/search") {
+      const id = url.searchParams.get("id") ?? "";
+      if (splitId(id)[0] !== "t3") return reply(404, { v: 1, error: "Session nicht gefunden" });
+      return reply(200, await searchThread(splitId(id)[1], url.searchParams.getAll("q").slice(0, 20).map((q) => q.slice(0, 200))));
     }
     if (req.method === "GET" && url.pathname === "/sessions/file") {
       const m = mediaFile(url.searchParams.get("path") ?? "");

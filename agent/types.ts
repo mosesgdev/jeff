@@ -103,6 +103,9 @@ export interface SessionAdapter {
   watch(onChange: () => void): () => void;
   /** Streams one session: a snapshot first, then changes as they happen. Returns the unsubscribe. */
   follow(id: string, onEvent: (e: SessionEvent) => void): () => void;
+  /** One session's whole transcript, once and read-only (`follow` gives only its newest part). `complete: false`: the
+   *  harness could only give the newest part. */
+  transcript?(id: string): Promise<{ items: SessionItem[]; complete: boolean }>;
   /** Sends a message. A busy session gets it as its next turn; nothing is interrupted. */
   send(id: string, text: string): Promise<void>;
   /** Answers a pending approval. */

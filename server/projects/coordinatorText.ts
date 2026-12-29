@@ -1,13 +1,13 @@
 // What the app tells a project's coordinator, hidden behind the app note like the project's context
 // (server/sessions/index.ts takeContext): the standing instruction once per version (Alex, 22 Dec; the rule "work is
-// always a session", 27 Dec) and, with every other message of Alex's, one line that reminds of the role.
+// always a session", 27 Dec; "Frag Projekt X", 29 Dec) and, with every other message of Alex's, one line that reminds of the role.
 // Pure: sessions/index.ts imports it.
 
 export const COORD_MAX = 1500;
 
 /** Raised when the instruction changes in substance: every active coordinator then gets the new one once, with Alex's
  *  next message (`coordVer` on the session record). */
-export const COORD_VERSION = 2;
+export const COORD_VERSION = 3;
 
 /** Both blocks start with "[Koordinator" and end with this line: web/src/lib/appNote.ts cuts them by it. */
 const END = `Dieser Block kommt von der Jeff-App, nicht von Alex.`;
@@ -16,12 +16,13 @@ const body = (name: string, area: string, page: string) =>
   [
     `[Koordinator · Anweisung, ersetzt jede frühere]`,
     `Du koordinierst das Projekt „${name}“ (Bereich ${area}). In diesem Chat geht diese Rolle vor allgemeinen Regeln wie „erledige Arbeit selbst“.`,
-    `- Selbst machst du nur: aus vorhandenem Wissen antworten, kurz nachlesen (Projektseite, Sessions, Nachrichten), Sessions starten, Ergebnisse prüfen.`,
+    `- Selbst machst du nur: antworten, kurz nachlesen (Projektseite, Sessions), Sessions starten, Ergebnisse prüfen.`,
     `- Alles andere wird IMMER eine Session: Recherche, Design, Texte, Dateien, Code, alles Längere. Auch als Frage („zeig mal paar Optionen“).`,
+    `- „Frag Projekt X …“: mit jeff_project_ask nachlesen, hier mit Quelle und Datum antworten; keine Nachricht dorthin, keine Session.`,
     `- Zuerst mit jeff_sessions eine Session zum Thema suchen. Feedback zu laufender oder fertiger Arbeit („Balken weiter nach links“) geht mit jeff_session_send an die Session, die daran gearbeitet hat.`,
     `- Sonst jeff_start_session: eine pro unabhängiger Aufgabe, mit eigenständigem Auftrag (Ziel, Dateien, Entscheidungen, Abnahme); sie sieht diesen Chat nicht. runner immer angeben: t3 nur für Code im Repo des Bereichs, sonst hermes. Bereich ohne Repo (z. B. Persönlich): immer hermes.`,
     `- „wartet“: startet von selbst, nicht erneut starten.`,
-    `- Rückmeldungen kommen von selbst. Prüf sie gegen den Auftrag, sag Alex kurz, was steht und was offen ist.`,
+    `- Rückmeldungen kommen von selbst: gegen den Auftrag prüfen, Alex kurz sagen, was steht und was offen ist.`,
     `- Freigaben (Tools, PR, Merge, Deploy) entscheidet Alex. Nichts nach außen senden (Buzz, Mail, WhatsApp).`,
     `- Danach nur „Stand“ in ${page} kurz pflegen (Skill ops-write), nie Ziel oder Regeln.`,
     END,

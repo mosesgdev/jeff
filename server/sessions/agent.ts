@@ -18,6 +18,7 @@ import { adoptHermes, archiveSession, byId, closeSession, markRunning, markSeen,
 import { sessionKey, type SessionRecord } from "./types.ts";
 import { askOf, findAsks, type AskChat } from "../asks/store.ts";
 import { lastWord } from "../asks/index.ts";
+import { askProject } from "../projects/ask.ts";
 import { coordinatedStart } from "../projects/coordinator.ts";
 
 const TOKEN = dataPath("agent-token");
@@ -280,6 +281,13 @@ export function agentRoutes() {
     const closed = req.query.get("closed") === "1";
     const list = (area ? (findArea(area), projectsOf(area)) : allProjects()).filter((p) => closed || !p.closed);
     return { projects: list.map(projectBrief), say: list.length ? `${list.length} ${closed ? "" : "offene "}Projekte${area ? ` in ${areaLabel(area)}` : ""}: ${list.slice(0, 8).map((p) => p.name).join(", ")}${list.length > 8 ? " …" : ""}.` : `Keine ${closed ? "" : "offenen "}Projekte${area ? ` in ${areaLabel(area)}` : ""}.` };
+  });
+
+  /** What another project's page and sessions say to a question (jeff_project_ask): cut-outs with source and time.
+   *  Read-only, over all Bereiche (server/projects/ask.ts). */
+  r("GET", "/api/agent/projects/ask", (req) => {
+    const caller = req.query.get("caller");
+    return askProject({ project: need(req.query.get("project"), "project"), question: need(req.query.get("question"), "question"), area: req.query.get("area") || null, caller: caller ? callerOf(caller) : null });
   });
 
   r("POST", "/api/agent/projects", async (req) => {

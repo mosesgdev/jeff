@@ -265,6 +265,7 @@ test("the instruction: work is always a session, feedback goes to its session, t
   assert.match(t, /geht diese Rolle vor allgemeinen Regeln wie „erledige Arbeit selbst“/);
   assert.match(t, /IMMER eine Session: Recherche, Design, Texte, Dateien, Code/);
   assert.match(t, /„zeig mal paar Optionen“/);
+  assert.match(t, /„Frag Projekt X …“: mit jeff_project_ask nachlesen, hier mit Quelle und Datum antworten; keine Nachricht dorthin, keine Session/);
   assert.match(t, /Feedback zu laufender oder fertiger Arbeit .* jeff_session_send an die Session, die daran gearbeitet hat/);
   assert.match(t, /t3 nur für Code im Repo des Bereichs, sonst hermes\. Bereich ohne Repo \(z\. B\. Persönlich\): immer hermes/);
   for (const kept of [/jeff_sessions/, /„wartet“/, /Freigaben .* entscheidet Alex/, /Nichts nach außen senden/, /nur „Stand“/]) assert.match(t, kept);

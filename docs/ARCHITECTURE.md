@@ -503,6 +503,12 @@ session (the orchestrator) starts a T3 run (the worker) with the plugin tool `je
   `POST /api/projects/coordinator/remove`, `POST /api/projects/settings`. Web: `web/src/ui/views/Coordinator.tsx`
   (`CoordinatorView`, `CoordSide`, `ProjectSettings`), `lib/reports.ts` (report lines), `lib/bereichModel.ts` (the
   coordinator is no row, its children not nested); iPhone: `ios/Jeff/Views/Koordinator.swift`, `Core/Report.swift`.
+- Ein anderes Projekt fragen (`jeff_project_ask`, `GET /api/agent/projects/ask?project=&question=&area=&caller=`,
+  `server/projects/ask.ts`): the question becomes terms and a time (`askTerms.ts`), every session of the project is
+  searched in full, the best cut-outs go out as JSON of at most `ASK_MAX` characters. Hermes rows come from its state.db,
+  opened read-only (asking the gateway would resume each session); T3 threads from the agent (`GET /sessions/search`, the
+  same `agent/search.ts`), which reads T3's own transcript endpoint: `subscribeThread`'s snapshot is bounded to about the
+  last 70 items. An agent older than the route answers 404: then its last turns, and `unread` says so. 25 s for all.
 - T3 model fallback (`agent/model.ts`): when T3 refuses the requested model ("… is not advertised … Advertised
   models: …"), `scripts/t3-agent.ts` starts once more with the newest Opus of that same list and returns the model it
   used; the session record keeps `model`, the start's answer names it.

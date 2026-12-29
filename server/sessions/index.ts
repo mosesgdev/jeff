@@ -730,6 +730,9 @@ export async function harnessArtifacts(id: string): Promise<Found[] | null> {
   return h?.artifacts ? h.artifacts(s.native) : null;
 }
 
+/** The harness a session runs in, for reading its transcript (server/projects/ask.ts). */
+export const harnessOf = (s: SessionRecord): Harness | undefined => harnesses.get(s.harness);
+
 export function _testSeed(h: Harness, s: SessionRecord) {
   register(h);
   file.update((v) => (v.sessions[s.id] = s));
