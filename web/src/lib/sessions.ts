@@ -145,6 +145,8 @@ export const reopenSession = (id: string) => act(id, "reopen").then(upsert);
 /** The session as this window knows it right now (null before the list has loaded). */
 /** By the runner's own id (a T3 thread, a Hermes session). */
 export const sessionBy = (native: string) => list.find((x) => x.native === native) ?? null;
+/** The whole list as this window knows it right now (the phone tells the voice from it how its Unter-Sessions stand). */
+export const sessionsNow = () => (start(), list);
 export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
 export const moveSession = (id: string, area: string | null, project?: string | null) => act(id, "move", { area, ...(project ? { project } : {}) }).then(upsert);
 export const setSessionProject = (id: string, project: string | null) => act(id, "project", { project }).then(upsert);

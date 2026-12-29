@@ -1,11 +1,13 @@
 // GPT Live: a spoken conversation with Jeff. OpenAI's live voice model (gpt-live-1.2) listens and speaks
 // over WebRTC; whenever something needs knowing or doing it delegates, and we hand that to Jeff (his Hermes
 // session) and give the voice his answer to say. While Alex shares his screen (liveShare.ts) the voice sees it, and a
-// delegation carries one still of it. The key stays on mini1 (server/voice). Also dictation:
+// delegation carries one still of it. How the call's Unter-Sessions stand it hears from the server's list
+// (callStand.ts). The key stays on mini1 (server/voice). Also dictation:
 // record, send to the server, get the text back.
 import { noteSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { post, shell } from "./api.ts";
+import { CallStand, type StandSession } from "./callStand.ts";
 import { canShareScreen, detailLine, grabStill, liveShare, pickScreen, refusalNote, SHARE_OFF, SHARE_ON, takesVideo, watchTrack, type ShareNote, type ShareState } from "./liveShare.ts";
 
 export type LiveLine = { who: "du" | "jeff"; text: string };
@@ -76,6 +78,19 @@ function say(who: LiveLine["who"], delta: string) {
   put({ lines: lines.slice(-30) });
 }
 
+/** Whether Alex or Jeff is heard right now (WebRTC's own levels; also with the window hidden). */
+async function loud(pc: RTCPeerConnection) {
+  const out = { mic: false, voice: false };
+  try {
+    (await pc.getStats()).forEach((r: any) => {
+      if (r.kind !== "audio" || typeof r.audioLevel !== "number") return;
+      if (r.type === "media-source") out.mic ||= r.audioLevel > 0.02;
+      else if (r.type === "inbound-rtp") out.voice ||= r.audioLevel > 0.01;
+    });
+  } catch {}
+  return out;
+}
+
 /** The session a call was started from, as the server read it: its compact context (lib/voiceOrigin.ts). */
 export type LiveOrigin = { id: string; title: string; context: string };
 
@@ -84,9 +99,11 @@ export type LiveOrigin = { id: string; title: string; context: string };
  * he shares it right then) and resolves with Jeff's answer;
  * `session` names the Hermes session it goes to (shown in the panel). `origin`: the session open when Alex
  * started the call; the voice model gets its context, and `ask` gets it too (for Jeff's first message).
- * `onEnd` runs once when the call is over. While a call runs, a second start does nothing (false).
+ * `stand`: the server's session list; the voice hears from it how the Unter-Sessions of `state.session` stand, and
+ * `told` when it was given a later answer of Jeff's to say. `since`: this call goes on with one whose line broke then.
+ * `onEnd` runs once when the call is over (`broke`: the line did, Alex did not hang up). While a call runs, a second start does nothing (false).
  */
-export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; onEnd?: () => void }): Promise<boolean> {
+export async function startLive(opts: { ask: (text: string, origin: LiveOrigin | null, still: Blob | null) => Promise<string>; session?: string | null; context?: string; origin?: string | null; stand?: () => { sessions: readonly StandSession[]; online: boolean }; since?: number | null; told?: (stateAt: number) => void; onEnd?: (broke: boolean) => void }): Promise<boolean> {
   if (inCall()) return false;
   stopLive();
   put({ phase: "connecting", lines: [], error: null, session: opts.session ?? null, muted: false, share: "none", shareNote: null });
@@ -111,14 +128,35 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     show: (s, note) => state && put({ share: s, shareNote: note }),
     refusal,
   });
-  const stop = () => {
+  let stand: CallStand | null = null;
+  let standTick: ReturnType<typeof setInterval> | undefined;
+  let standNo = 0;
+  const append = (type: string, content: string) => dc.readyState === "open" && dc.send(JSON.stringify({ type, event_id: `stand_${++standNo}`, delegation_id: null, content }));
+  /** From the first moment of the talk; the list is looked at, the voice hears only what changed. */
+  const startStand = () => {
+    if (!opts.stand || stand) return;
+    const s = (stand = new CallStand({ know: (t) => append("session.thinking.append", t), say: (t) => append("session.commentary.append", t), told: opts.told }, opts.since ?? null));
+    let sound = { mic: false, voice: false };
+    let asking = false;
+    const tick = () => {
+      if (s.waiting && !asking) {
+        asking = true;
+        void loud(pc).then((x) => ((sound = x), (asking = false)));
+      } else if (!s.waiting) sound = { mic: false, voice: false };
+      s.tick({ now: Date.now(), call: state?.session ?? null, ...opts.stand!(), ...sound });
+    };
+    tick();
+    standTick = setInterval(tick, 250);
+  };
+  const stop = (broke = false) => {
     if (closed) return;
     closed = true;
+    clearInterval(standTick);
     share.close();
     watchTrack(null);
     shareFn = null;
     try {
-      opts.onEnd?.();
+      opts.onEnd?.(broke);
     } catch {}
     try {
       dc.readyState === "open" && dc.send(JSON.stringify({ type: "session.close", event_id: "close" }));
@@ -128,9 +166,9 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     setTimeout(() => pc.close(), 300);
     audio.srcObject = null;
   };
-  stopFn = stop;
+  stopFn = () => stop();
   // Alex hung up meanwhile: nothing left to say.
-  const fail = (msg: string) => closed || (stop(), put({ phase: "error", error: msg }));
+  const fail = (msg: string) => closed || (stop(!!stand), put({ phase: "error", error: msg }));
   pc.ontrack = (e) => ((audio.srcObject = e.streams[0]), (streams = { ...streams, remote: e.streams[0] ?? null }));
   const dc = pc.createDataChannel("oai-events");
   let heard = ""; // what Alex said since the last hand-off to Jeff
@@ -146,11 +184,14 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     switch (e.type) {
       case "session.started":
         if (sees && video?.currentDirection === "sendonly" && canShareScreen()) ((shareFn = () => void share.toggle()), share.ready());
-        return put({ phase: "listening" });
+        put({ phase: "listening" });
+        return startStand();
       case "session.input_transcript.delta":
         heard += e.delta ?? "";
+        stand?.heard(e.delta ?? "", Date.now());
         return say("du", e.delta ?? "");
       case "session.output_transcript.delta":
+        stand?.spoke(e.delta ?? "", Date.now());
         return say("jeff", e.delta ?? "");
       case "session.delegation.created": {
         const id = e.delegation?.id ?? e.delegation_id;
@@ -158,6 +199,7 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
         heard = "";
         noteSpoken(text);
         put({ phase: "asking" });
+        stand?.asked(Date.now());
         share
           .still()
           .then((still) => opts.ask(text, origin, still))
@@ -166,19 +208,21 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
             if (closed) return;
             // At most ~500 tokens go back; the voice summarises anyway.
             dc.send(JSON.stringify({ type: "session.commentary.append", event_id: `jeff_${++n}`, delegation_id: id, content: answer.slice(0, 1800) }));
+            stand?.answered(answer, Date.now());
             put({ phase: "listening" });
           });
         return;
       }
       case "session.closed": {
-        stop();
+        // Its time was up or the line broke: Alex did not hang up.
+        stop(e.reason === "expired" || e.reason === "connection_lost");
         put({ phase: "ended" });
         const over = state;
         return void setTimeout(() => state === over && put(null), ENDED_MS);
       }
       case "error":
-        // The voice did not take the word about sharing: no reason to end the call.
-        if (String(e.error?.client_event_id ?? "").startsWith("share_")) return;
+        // The voice did not take the word about sharing or the Unter-Sessions: no reason to end the call.
+        if (/^(share|stand)_/.test(String(e.error?.client_event_id ?? e.client_event_id ?? ""))) return;
         return fail(e.error?.message ?? "GPT Live hat einen Fehler gemeldet.");
     }
   };

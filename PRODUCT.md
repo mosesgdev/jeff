@@ -445,6 +445,15 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   In other apps (Mac) a small floating panel shows the state with Stumm, Teilen and Auflegen while Jeff's window is not in
   front; the launcher's "Jeff anrufen" / "Auflegen" and ⌃⌥J start and end the call from anywhere. On iPhone and iPad "Jeff
   anrufen" is there for Siri, Kurzbefehle and the Action button. No link and no web page can ever start a call.
+- **Die Stimme kennt die Unter-Sessions ihres Gesprächs** (Alex, 29 Dec): during a call Jeff's voice always has the state
+  of the Unter-Sessions Jeff started for it, from the server's list, never from the picture or the talk: title and whether
+  each runs, waits for Alex, has answered or is stuck. "Was läuft gerade" gets number and titles at once; content,
+  progress and every other session stay Jeff's. Without a current state the voice says that it does not know. When one
+  answers, needs Alex or is stuck, the voice says so once, in a pause, several together. "Hat geantwortet" is never
+  told as checked or done. A later answer of Jeff's in the call's session is told the same way, in short, and counts as
+  read (web). "Antworte nur, wenn ich Jeff sage" holds for all of it: then the voice keeps it until Alex speaks to it.
+  When the line breaks, the next call from the same place within ten minutes goes on in the same session; after hanging
+  up a call is a new conversation as always. The same on iPhone, iPad and watch. Jeff still never calls by himself.
 - **Bildschirm teilen im Gespräch** (Alex, 28 Dec): in a GPT Live call one button lets Jeff's voice see a window or a
   screen (Mac app and browser). It talks about what it sees by itself; what it hands to Jeff carries one still of that
   moment as a normal attachment, never without sharing. Every call starts without a picture; sharing ends with a click,

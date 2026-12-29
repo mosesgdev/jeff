@@ -55,6 +55,14 @@ final class GPTLive {
   private var n = 0
   private var lineId = 0
   private var heardAt = Date.distantPast
+  /// How the call's Unter-Sessions stand, for the voice (Core/CallStand.swift).
+  private var stand: CallStand?
+  private var source: StandSource?
+  private var standNo = 0
+  private var standAt = Date.distantPast
+  /// When the line broke during a talk (ms), nil when Alex hung up: the next call may go on there.
+  private(set) var brokeAt: Double?
+  private static var ms: Double { Date.now.timeIntervalSince1970 * 1000 }
 
   private static let factory: RTCPeerConnectionFactory = {
     // Voice chat on the loudspeaker (or headset), echo cancellation by the voice-processing unit.
@@ -68,12 +76,15 @@ final class GPTLive {
   }()
 
   /// Starts a conversation. `ask` gets what Alex said since the last hand-off (and one still while his camera
-  /// is on) and returns Jeff's answer. While a call runs nothing happens: it goes on.
-  func start(context: String? = nil, ask: @escaping @MainActor (String, Upload?) async throws -> String) async {
+  /// is on) and returns Jeff's answer. `stand`: where the voice learns how its Unter-Sessions stand. While a call runs
+  /// nothing happens: it goes on.
+  func start(context: String? = nil, stand source: StandSource? = nil, ask: @escaping @MainActor (String, Upload?) async throws -> String) async {
     guard !inCall else { return }
     stop()
     closed = false
     run += 1
+    brokeAt = nil
+    self.source = source
     let me = run
     var gone: Bool { closed || run != me }
     AudioUse.shared.liveBegins()
@@ -150,6 +161,7 @@ final class GPTLive {
     if let pc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pc.close() } }
     self.pc = nil; dc = nil; mic = nil; bridge = nil
     micLevel = 0; voiceLevel = 0; micAudio = 0; voiceAudio = 0; speaking = false
+    stand = nil; source = nil
     phase = nil
   }
 
@@ -182,7 +194,10 @@ final class GPTLive {
   #endif
 
   private func fail(_ msg: String) {
+    // Not even connected again: the next try still goes on there.
+    let at = stand != nil ? Self.ms : source?.since
     stop()
+    brokeAt = at
     error = msg
     phase = .error
   }
@@ -205,18 +220,26 @@ final class GPTLive {
     case "session.started":
       phase = .listening
       readyCamera()
+      if let source, stand == nil {
+        stand = CallStand(since: source.since)
+        lookAtStand()
+      }
     case "session.input_transcript.delta":
       let d = e["delta"] as? String ?? ""
       heard += d
+      stand?.heard(d, Self.ms)
       say(.du, d)
     case "session.output_transcript.delta":
-      say(.jeff, e["delta"] as? String ?? "")
+      let d = e["delta"] as? String ?? ""
+      stand?.spoke(d, Self.ms)
+      say(.jeff, d)
     case "session.delegation.created":
       let id = (e["delegation"] as? [String: Any])?["id"] as? String ?? e["delegation_id"] as? String ?? ""
       let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
       let text = h.isEmpty ? (lines.last { $0.who == .du }?.text ?? "") : h
       heard = ""
       phase = .asking
+      stand?.asked(Self.ms)
       let me = run
       Task {
         let answer: String
@@ -226,17 +249,35 @@ final class GPTLive {
         n += 1
         // At most ~500 tokens go back; the voice summarises anyway.
         send(["type": "session.commentary.append", "event_id": "jeff_\(n)", "delegation_id": id, "content": String(answer.prefix(1800))])
+        stand?.answered(answer, Self.ms)
         if phase == .asking { phase = .listening }
       }
     case "session.closed":
+      // Its time was up or the line broke: Alex did not hang up.
+      let broke = ["expired", "connection_lost"].contains(e["reason"] as? String ?? "")
       stop()
+      if broke { brokeAt = Self.ms }
       phase = .ended
     case "error":
-      // The voice did not take the word about the camera: no reason to end the call.
-      if ((e["error"] as? [String: Any])?["client_event_id"] as? String)?.hasPrefix("camera_") == true { return }
+      // The voice did not take the word about the camera or the Unter-Sessions: no reason to end the call.
+      let mine = (e["error"] as? [String: Any])?["client_event_id"] as? String ?? e["client_event_id"] as? String ?? ""
+      if mine.hasPrefix("camera_") || mine.hasPrefix("stand_") { return }
       fail(((e["error"] as? [String: Any])?["message"] as? String) ?? "GPT Live hat einen Fehler gemeldet.")
     default:
       break
+    }
+  }
+
+  /// The Unter-Sessions as the server's list has them now; the voice hears only what changed.
+  private func lookAtStand() {
+    guard var s = stand, let source, let dc, dc.readyState == .open else { return }
+    standAt = .now
+    let out = s.tick(now: Self.ms, sessions: source.sessions(), call: source.session(), online: source.online(), mic: micAudio > 0.02, voice: voiceAudio > 0.01)
+    stand = s
+    for o in out {
+      standNo += 1
+      let (type, text) = switch o { case .know(let t): ("session.thinking.append", t); case .say(let t): ("session.commentary.append", t) }
+      send(["type": type, "event_id": "stand_\(standNo)", "delegation_id": NSNull(), "content": text])
     }
   }
 
@@ -271,6 +312,7 @@ final class GPTLive {
     voiceLevel = lift(v)
     if voiceLevel > 0.08 { heardAt = .now; speaking = true }
     else if speaking, Date.now.timeIntervalSince(heardAt) > 0.45 { speaking = false }
+    if stand != nil, Date.now.timeIntervalSince(standAt) >= 0.25 { lookAtStand() }
   }
 }
 
