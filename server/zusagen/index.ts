@@ -160,7 +160,7 @@ export function checkDone(now = Date.now()): Promise<number> {
     publish({ t: "zusagen.changed" });
     try {
       const sessions = sessionList()
-        .filter((s) => !s.side && now - (s.updatedAt ?? 0) < 30 * 86_400_000)
+        .filter((s) => !s.side && !s.ghost && now - (s.updatedAt ?? 0) < 30 * 86_400_000)
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         .map((s) => ({ title: s.title, state: s.state, area: s.area, at: s.updatedAt ?? 0 }));
       const verdicts = parseVerdicts(await oneshot(checkPrompt(open, sessions, now)));

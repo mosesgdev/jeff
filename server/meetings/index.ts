@@ -325,7 +325,7 @@ const asTalkSession = (s: SessionRecord): TalkSession => ({ id: s.id, title: s.t
 async function buildTalks(): Promise<TalkEntry[]> {
   setMe(meNames());
   const out: TalkEntry[] = [];
-  for (const s of sessionList().filter(maybeTalk)) {
+  for (const s of sessionList().filter((s) => !s.ghost && maybeTalk(s))) {
     let turns: Turn[];
     try {
       turns = await turnsOf(s);

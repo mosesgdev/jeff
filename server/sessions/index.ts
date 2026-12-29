@@ -134,7 +134,8 @@ function update(harness: string, native: string, patch: Partial<SessionRecord> &
     else rest.titleSource = src;
   }
   // A throwaway question put away by its age (hideThrowaways) is back as soon as Alex writes or it works or waits.
-  if (s.autoHidden && !("archived" in rest) && (rest.wrote || rest.state === "running" || rest.state === "waiting")) (rest.archived = false), (rest.autoHidden = undefined);
+  // A Wegwerf-Chat never comes into the lists that way (only "Behalten" does that).
+  if (s.autoHidden && !s.ghost && !("archived" in rest) && (rest.wrote || rest.state === "running" || rest.state === "waiting")) (rest.archived = false), (rest.autoHidden = undefined);
   const before = s.state;
   const movedBefore = s.fallback?.at;
   const now = Date.now();
@@ -838,6 +839,8 @@ export const sessionList = () =>
 
 /** Alex (or an agent on his word) decided where a session belongs: Jeff's own sorting (triageLater) is over for it. */
 const SORTED = { areaPending: undefined, areaAuto: undefined, areaAsk: undefined, throwaway: undefined };
+/** No longer a Wegwerf-Chat: an ordinary session in the lists. */
+const normal = (s: SessionRecord): Partial<SessionRecord> => (s.ghost ? { ghost: undefined, ghostEnded: undefined, archived: false, autoHidden: undefined } : {});
 
 /** Another Bereich (null = Jeff's own list). A project belongs to one Bereich, so the session leaves it; `project`
  *  puts it into one of the new Bereich in the same step (a suggestion Alex took). */
@@ -845,8 +848,9 @@ export function moveSession(id: string, area: string | null, project?: string | 
   const { s } = byId(id);
   if (area && !config().areas.some((a) => a.id === area)) throw new HttpError(400, "Diesen Bereich gibt es nicht.");
   if (project && !projectOf(area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
-  if (project) update(s.harness, s.native, { ...SORTED, area, project, ...(project === s.project && area === s.area ? {} : { ctxDue: project }), projectAuto: false, autoPending: false });
-  else update(s.harness, s.native, area === s.area ? { ...SORTED, area, autoPending: false } : { ...SORTED, area, project: null, ctxDue: null, projectAuto: false, autoPending: false });
+  const plain = normal(s);
+  if (project) update(s.harness, s.native, { ...SORTED, ...plain, area, project, ...(project === s.project && area === s.area ? {} : { ctxDue: project }), projectAuto: false, autoPending: false });
+  else update(s.harness, s.native, area === s.area ? { ...SORTED, ...plain, area, autoPending: false } : { ...SORTED, ...plain, area, project: null, ctxDue: null, projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -855,7 +859,7 @@ export function setSessionProject(id: string, project: string | null) {
   const { s } = byId(id);
   if (project && !projectOf(s.area, project)) throw new HttpError(400, "Dieses Projekt gibt es in dem Bereich nicht.");
   // Into another project: its context goes once with the next message. Out of every project: nothing is owed.
-  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), ...SORTED, projectAuto: false, autoPending: false });
+  update(s.harness, s.native, { ...(project && project !== s.project ? { project, ctxDue: project } : project ? { project } : { project, ctxDue: null }), ...SORTED, ...normal(s), projectAuto: false, autoPending: false });
   return file.value.sessions[s.id];
 }
 
@@ -923,6 +927,9 @@ export function setConversation(id: string, on: boolean | null) {
 }
 
 export async function startSession(req: StartRequest & { harness?: string; scratch?: boolean }) {
+  if (req.ghost && ((req.harness && req.harness !== "hermes") || req.scratch || req.area || req.project || req.parent || req.voiceFrom || req.meeting || req.thread || req.item || req.coordinator))
+    throw new HttpError(400, "Im Wegwerf-Chat gibt es kein T3, keinen Bereich und kein Projekt.");
+  if (req.ghost) req = { ...req, autoProject: false };
   req = { ...req, titleSource: titleSourceOf(req.title, req.prompt, req.titleSource) };
   if (req.area && !config().areas.some((a) => a.id === req.area)) throw new HttpError(400, `unknown Bereich ${req.area}`);
   if (req.parent && !file.value.sessions[req.parent]) throw new HttpError(404, "unknown parent session");
@@ -955,8 +962,9 @@ export async function startSession(req: StartRequest & { harness?: string; scrat
   const now = Date.now();
   // A pure command as the first message (/usage) started no turn: the session waits for Alex, its answer is a note.
   const idle = !!slash && slash.kind !== "send";
-  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(sort ? { areaPending: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
-  if (first || req.coordinator) file.flush();
+  file.update((v) => (v.sessions[id] = { id, harness: harness.id, native, area: req.area, title: req.title, titleSource: req.titleSource, state: idle ? "replied" : "running", ...(idle && slash.kind === "note" ? { preview: oneLine(slash.text, 160) } : {}), stateAt: now, item: req.item ?? null, buzz: null, profile, parent: req.parent ?? null, project: req.project ?? null, meeting: req.meeting ?? null, ...(req.voiceFrom ? { voiceFrom: req.voiceFrom } : {}), ...(brief ? (first ? { ctxSent: req.project } : { ctxDue: req.project }) : {}), ...(auto ? { autoPending: true } : {}), ...(sort ? { areaPending: true } : {}), ...(req.ghost ? { ghost: true, archived: true } : {}), ...(model ? { model } : {}), ...(req.coordinator ? { coordinator: req.coordinator, ...(coord && !command ? { coordVer: COORD_VERSION } : {}) } : {}), createdAt: now, updatedAt: now }));
+  if (first || req.coordinator || req.ghost) file.flush();
+  if (req.ghost) onlyGhost(id);
   publish({ t: "session.changed", session: file.value.sessions[id] });
   if (auto) void autoLater(id, req.area!, req.prompt);
   if (sort) void triageLater(id, req.prompt);
@@ -1007,7 +1015,7 @@ export async function autoLater(id: string, area: string, prompt: string) {
  *  project's context goes along once (ctxDue); the terminal, when Alex opens it, starts in its folder; the lists,
  *  project pages and agents' session lists show it there. The profile, the rights, the running turn and what was
  *  already said stay as they are, and nothing starts: no T3, no coordinator. Never throws. */
-export async function triageLater(id: string, prompt: string) {
+export async function triageLater(id: string, prompt: string, o: { /** Alex kept it: never put away again as a throwaway question. */ kept?: boolean } = {}) {
   const recent = [...new Set(Object.values(file.value.sessions).filter((s) => s.area && !s.parent).sort((a, b) => b.createdAt - a.createdAt).map((s) => s.area!))];
   const r = await triage(prompt, recent, autoLimit ?? AUTO_LATER_MS);
   const s = file.value.sessions[id];
@@ -1016,7 +1024,7 @@ export async function triageLater(id: string, prompt: string) {
   console.log(`[sessions] auto area: ${r.why}${t ? ` ${t.k}${t.k === "klar" ? ` ${t.at.area}${t.at.project ? `/${t.at.project}` : ""}` : ""}` : ""} in ${r.ms} ms${ok ? "" : " (verworfen)"}`);
   if (!s) return r;
   const patch: Partial<SessionRecord> = { areaPending: undefined };
-  if (ok && t?.k === "wegwerf") patch.throwaway = true;
+  if (ok && t?.k === "wegwerf" && !o.kept) patch.throwaway = true;
   if (ok && t?.k === "unklar" && t.options.length) patch.areaAsk = t.options.map((o) => {
     const p = projectOf(o.area, o.project);
     return p && !p.closed ? { ...o, projectName: p.name } : { area: o.area, project: null };
@@ -1041,15 +1049,50 @@ export function hideThrowaways(now = Date.now()) {
   const all = Object.values(file.value.sessions);
   let n = 0;
   for (const s of all) {
-    if (!s.throwaway || s.archived || s.area || s.state === "running" || s.state === "waiting" || s.asks || s.workers?.length || s.conversation) continue;
-    const v = s as unknown as ViewSession;
+    const ghost = openGhost(s);
+    if (!(ghost || (s.throwaway && !s.archived)) || s.area || s.state === "running" || s.state === "waiting" || s.asks || s.workers?.length || s.conversation) continue;
+    const v = { ...s, archived: false } as unknown as ViewSession;
     if (isNew(v) || ownKind(v, now).k === "need" || all.some((k) => k.parent === s.id && !k.archived)) continue;
     if (now - Math.max(s.createdAt, s.stateAt ?? 0, s.activeAt ?? 0, s.seenAt ?? 0, s.wrote?.at ?? 0) < THROWAWAY_MS) continue;
-    update(s.harness, s.native, { archived: true, autoHidden: true });
+    if (ghost) endGhost(s.id);
+    else update(s.harness, s.native, { archived: true, autoHidden: true });
     n++;
   }
   if (n) console.log(`[sessions] ${n} throwaway question(s) put away`);
   return n;
+}
+
+/* ---------- Wegwerf-Chat ----------
+ * The ghost in an empty new chat (Alex, 29 Dec): an ordinary Hermes session with every tool and Jeff's memory, only
+ * kept out of the lists, the counts and the sorting (SessionRecord.ghost). Nothing here deletes or stops anything. */
+export const openGhost = (s: SessionRecord) => !!s.ghost && !s.ghostEnded && !s.side;
+
+/** Puts it away. A running answer goes on to its end and is found with the chat. */
+export function endGhost(id: string) {
+  const { s } = byId(id);
+  if (openGhost(s)) update(s.harness, s.native, { ghostEnded: Date.now(), archived: true, autoHidden: true });
+  return file.value.sessions[s.id];
+}
+
+/** At most one is open: every other one is put away. */
+function onlyGhost(id: string) {
+  for (const s of Object.values(file.value.sessions)) if (s.id !== id && openGhost(s) && harnesses.has(s.harness)) endGhost(s.id);
+}
+
+/** "Behalten": an ordinary session from now on, sorted like one that starts on Jeff's page. It never goes away by itself. */
+export function keepGhost(id: string) {
+  const { s, h } = byId(id);
+  if (!s.ghost || s.side) return s;
+  update(s.harness, s.native, { ...normal(s), throwaway: undefined, areaPending: true });
+  for (const k of Object.values(file.value.sessions)) if (k.parent === s.id && k.ghost) update(k.harness, k.native, normal(k));
+  file.flush();
+  void (async () => {
+    const read = (h as Partial<HermesHarness>).messages;
+    const msgs = (await read?.call(h, s.native, s.profile).catch(() => [])) ?? [];
+    const first = msgs.filter((m) => m.role === "user").map((m) => userTurn(m.text).text).find((t) => t && !isSlash(t));
+    await triageLater(s.id, first ?? s.title, { kept: true });
+  })();
+  return file.value.sessions[s.id];
 }
 
 export { sideTitle } from "../../web/src/lib/btw.ts";
@@ -1078,7 +1121,7 @@ export async function branchSession(id: string, o: { side: boolean; prompt?: str
   }
   const nid = sessionKey(h.id, r.native);
   const now = Date.now();
-  const rec: SessionRecord = { id: nid, harness: h.id, native: r.native, area: s.area, title, titleSource: o.side ? "derived" : "user", state: prompt ? "running" : "replied", stateAt: now, item: null, buzz: null, profile: r.profile ?? s.profile, parent: s.id, project: s.project ?? null, createdAt: now, updatedAt: now, ...(o.side ? { side: true, forkQuestion: prompt } : { branch: true }) };
+  const rec: SessionRecord = { id: nid, harness: h.id, native: r.native, area: s.area, title, titleSource: o.side ? "derived" : "user", state: prompt ? "running" : "replied", stateAt: now, item: null, buzz: null, profile: r.profile ?? s.profile, parent: s.id, project: s.project ?? null, createdAt: now, updatedAt: now, ...(o.side ? { side: true, forkQuestion: prompt, ...(s.ghost ? { ghost: true, archived: true } : {}) } : { branch: true }) };
   file.update((v) => (v.sessions[nid] = { ...rec, ...v.sessions[nid], ...rec }));
   publish({ t: "session.changed", session: file.value.sessions[nid] });
   if (o.side) void nameSession(nid, prompt!);
@@ -1135,6 +1178,8 @@ export function backfillTitles(plan: { id: string; old: string; title: string }[
 export async function closeSession(id: string, o: { unlessAsking?: boolean; note?: string } = {}) {
   const { s, h } = byId(id);
   if (staysOpen(s, !!o.unlessAsking)) return s;
+  // "Erledigt" on a Wegwerf-Chat is its "Beenden": put away, a running answer is not stopped.
+  if (s.ghost && !s.side) return endGhost(id);
   if (s.state === "running") await h.stop(s.native).catch(() => {});
   const note = o.note?.trim().replace(/\s+/g, " ").slice(0, 200);
   update(s.harness, s.native, { state: "done", closedAt: Date.now(), ...(note ? { note } : {}) });
@@ -1154,6 +1199,7 @@ export function reopenSession(id: string) {
  *  way: brought back, a throwaway question is not put away again. */
 export function archiveSession(id: string, archived: boolean) {
   const { s } = byId(id);
+  if (s.ghost && !s.side) return archived ? endGhost(id) : keepGhost(id);
   update(s.harness, s.native, { archived, autoHidden: undefined, areaPending: undefined, ...(archived ? { areaAsk: undefined } : { throwaway: undefined }) });
   mirror(s, { type: archived ? "archive" : "unarchive" });
   return file.value.sessions[s.id];
@@ -1196,6 +1242,8 @@ export function alexWrote(id: string, turn: boolean, text?: string) {
   const read = s.state === "running" && s.wrote ? {} : { readStateAt: at };
   update(s.harness, s.native, turn ? { ...read, wrote, state: "running", stateAt: Math.max(Date.now(), at + 1) } : { ...read, wrote });
   if (wrote.users == null) void pinWrote(id);
+  // Writing goes on with a Wegwerf-Chat that was put away: it is the open one again, still in no list.
+  if (s.ghostEnded && !s.side) update(s.harness, s.native, { ghostEnded: undefined, autoHidden: undefined }), onlyGhost(id);
 }
 
 /** A turn Alex stopped: no answer comes. Back to replied, the answer he read before writing stays read. */
@@ -1294,7 +1342,7 @@ export function sessionRoutes() {
     const harness = files.length ? "hermes" : b.harness;
     // Typed in a composer: a slash command is run, not sent as text (Hermes only; T3 has no commands).
     const slash = !files.length && (!harness || harness === "hermes") && isSlash(prompt.trim());
-    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
+    const started = await startSession({ area: b.area ?? null, title: need(b.title, "title"), prompt, files, slash, item: b.item ?? null, titleSource: b.titleSource, harness, scratch: b.scratch === true && !b.area, thread: threadOf(b.thread), ghost: b.ghost === true, project: typeof b.project === "string" && b.project && b.project !== AUTO ? b.project : null, autoProject: b.project === AUTO, meeting: typeof b.meeting === "string" && /^[\w-]{1,80}$/.test(b.meeting) ? b.meeting : null, voiceFrom: typeof b.voiceFrom === "string" && b.voiceFrom ? b.voiceFrom : null });
     // Spoken (GPT Live, dictation): the phone says so here; the page marks it through /api/sessions/voice.
     return b.voice === true ? (markVoice(started.id) ?? started) : started;
   });
@@ -1374,6 +1422,10 @@ export function sessionRoutes() {
   });
 
   route("POST", "/api/sessions/:id/archive", async (req) => archiveSession(req.params.id, (await req.body()).archived !== false));
+
+  /** A Wegwerf-Chat: "Beenden" puts it away, "Behalten" makes it an ordinary session. */
+  route("POST", "/api/sessions/:id/end", async (req) => endGhost(req.params.id));
+  route("POST", "/api/sessions/:id/keep", async (req) => keepGhost(req.params.id));
 
   /** Removes the session from Jeff (a running turn is stopped first). Hermes keeps its own history and the
    *  Buzz thread stays in Buzz; Jeff only forgets the session. */

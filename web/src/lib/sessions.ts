@@ -59,6 +59,9 @@ export type Session = {
   areaAsk?: { area: string; project: string | null; projectName?: string }[];
   /** A throwaway question put away by its age (archived; search finds it, a new message brings it back). */
   autoHidden?: boolean;
+  /** Wegwerf-Chat: archived from its start, in no list; `ghostEnded` = put away (server/sessions/types.ts, lib/ghost.ts). */
+  ghost?: boolean;
+  ghostEnded?: number;
   /** The project whose coordinator conversation this is (server/projects/coordinator.ts). */
   coordinator?: string;
   /** T3: the model it started with. */
@@ -129,7 +132,7 @@ export function useSessions() {
 
 /** titleSource: "user" for a title Alex typed (kept for good), "derived" for a placeholder from the prompt
  *  (the server names the session with a model). Without it the server tells by whether it is the prompt's start. */
-export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null; voiceFrom?: string | null }) =>
+export const startSession = (s: { project?: string | null; meeting?: string | null; area: string | null; title: string; titleSource?: "derived" | "user"; prompt: string; item?: string | null; harness?: string; scratch?: boolean; thread?: { community: string; channel: string; root: string } | null; voiceFrom?: string | null; ghost?: boolean }) =>
   post<Session>("/api/sessions/start", { ...s, ...(spoken(splitFileRefs(s.prompt.split(/\n+--- Attached Context ---/)[0]).text) ? { voice: true } : {}) }).then((x) => {
     // Opened right after: the first message and Jeff working show at once, not an empty transcript (a slash
     // command's answer is a note, no message of Alex's).
@@ -151,6 +154,9 @@ export const sessionNow = (id: string) => list.find((x) => x.id === id) ?? null;
 export const moveSession = (id: string, area: string | null, project?: string | null) => act(id, "move", { area, ...(project ? { project } : {}) }).then(upsert);
 export const setSessionProject = (id: string, project: string | null) => act(id, "project", { project }).then(upsert);
 export const archiveSession = (id: string, archived = true) => act(id, "archive", { archived }).then(upsert);
+/** A Wegwerf-Chat: put away, or made an ordinary session. */
+export const endGhost = (id: string) => act(id, "end").then(upsert);
+export const keepGhost = (id: string) => act(id, "keep").then(upsert);
 export const deleteSession = (id: string) => post(`/api/sessions/${encodeURIComponent(id)}/delete`).then(() => ((list = list.filter((x) => x.id !== id)), changed()));
 export const closeSession = (id: string) => act(id, "close").then(upsert);
 /** Alex looked at it: a replied session is no longer "neu" on Jeff's main view. */

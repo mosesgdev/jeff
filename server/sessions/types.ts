@@ -117,6 +117,12 @@ export type SessionRecord = {
   throwaway?: boolean;
   /** Archived by that rule, not by hand: Alex writing to it brings it back. */
   autoHidden?: boolean;
+  /** Wegwerf-Chat (Alex, 29 Dec; the ghost in an empty new chat): `archived` from its start, so it is in no list and no
+   *  count, and never sorted. At most one is open; `ghostEnded` = put away (ended, replaced, or a day without activity;
+   *  then also `autoHidden`: the search finds it). Never deleted; "Behalten" takes all of it off (keepGhost). A side
+   *  question of one carries `ghost` too. */
+  ghost?: boolean;
+  ghostEnded?: number;
   /** Koordinator (server/projects/coordinator.ts): the project (folder id, in `area`) whose standing conversation
    *  this is. Stays on the record when the coordinator is switched off (then it is an ordinary session); switched on
    *  again, the same conversation goes on. At most one per project. */
@@ -146,7 +152,7 @@ export type SessionRecord = {
 /** base64 `data`, or the `path` of a file already streamed to /api/uploads (any size). */
 export type Upload = { name: string; mime: string; data: string; path?: string; size?: number; /** The message goes out without it when attaching fails (GPT Live's still). */ optional?: boolean };
 
-export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch": in a Bereich the small model picks the project; without one (Jeff's page) the Bereich too. */ autoProject?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
+export type StartRequest = { area: string | null; title: string; prompt: string; /** Alex typed a slash command as the first message (run it, do not send it as text). */ slash?: boolean; files?: Upload[]; item?: string | null; folder?: string; worktree?: string; titleSource?: TitleSource; thread?: { community: string; channel: string; root: string } | null; parent?: string | null; project?: string | null; /** "Automatisch": in a Bereich the small model picks the project; without one (Jeff's page) the Bereich too. */ autoProject?: boolean; /** A Wegwerf-Chat (SessionRecord.ghost). */ ghost?: boolean; /** The project's coordinator conversation (its project id): gets the coordinator's instruction once. */ coordinator?: string; meeting?: string | null; voiceFrom?: string | null; /** The project's context block for the first message, hidden behind the app note (server/projects/page.ts). */ context?: string | null };
 
 export interface Harness {
   readonly id: string;

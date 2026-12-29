@@ -14,7 +14,7 @@ import { since } from "./Bereich.tsx";
 
 /** The children shown here: every live one except a full copy (/branch), which stands on its own, and the voice calls
  *  started from this session (their own sessions, linked by `voiceFrom`). Oldest first, as in the tree on the left. */
-export const kidsOf = (id: string, all: Session[]) => all.filter((x) => ((x.parent === id && !x.branch) || x.voiceFrom === id) && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
+export const kidsOf = (id: string, all: Session[]) => all.filter((x) => ((x.parent === id && !x.branch) || x.voiceFrom === id) && (!x.archived || (!!x.ghost && !!x.side))).sort((a, b) => a.createdAt - b.createdAt);
 /** The ones that run or wait for Alex: the count on the switch and the dot on the header button. */
 export const busyOf = (kids: Session[]) => kids.filter((k) => ["need", "run"].includes(ownKind(k).k)).length;
 
