@@ -20,18 +20,17 @@ struct PadBar: View {
     ZStack {
       PadTabs(count: store.count).padding(.horizontal, Self.side)
       HStack(spacing: T.gap) {
-        // One place for the list's button, folded or not. Heute and Kalender have no list, so nothing to fold.
+        // One place for the list's button, folded or not. Jeff and Kalender have no list, so nothing to fold.
         if pad.hasList { PadListButton().padProbe("bar.list").windowButtons().transition(.opacity) }
         Spacer(minLength: 0)
         HStack(spacing: 0) {
           tool("Neuer Voice Chat", "waveform") {
-            live.talk(nav.target { store.area($0) != nil }, store)
+            live.talk(pad.tab == .jeff ? nav.start.target(store) : nav.target { store.area($0) != nil }, store)
           }
           tool("Neue Session", "square.and.pencil") { nav.project = nil; pad.newSession() }
         }
-        .glassEffect(.regular.interactive(), in: Capsule())
         .padProbe("bar.tools")
-        Button { nav.settings = true } label: { ProfileFace() }
+        Button { nav.settings = true } label: { ProfileFace(size: T.s8, glass: false).frame(width: T.round, height: T.round).contentShape(Rectangle()) }
           .buttonStyle(.plain).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel("Einstellungen")
           .padProbe("bar.profile")
       }
@@ -48,14 +47,15 @@ struct PadBar: View {
 
   private func tool(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink)
+      Image(systemName: icon).font(.system(size: 17, weight: .regular)).foregroundStyle(T.ink)
         .frame(width: T.round, height: T.round).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel(label)
+    .buttonStyle(ComposerPress()).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel(label)
   }
 }
 
-/// The six tabs in one glass capsule. In a narrow window they stand closer, then show their symbols.
+/// The six tabs straight on the bar, only the chosen one on a flat pill (Alex, 29 Dec: no big capsule). In a narrow
+/// window they stand closer, then show their symbols.
 private struct PadTabs: View {
   let count: Int
   @Environment(PadNav.self) private var pad
@@ -94,7 +94,7 @@ private struct PadTabs: View {
           .padProbe("tab.\(t.name)")
           .padding(.horizontal, t == .eingang ? T.s6 : side).frame(minWidth: T.round).frame(height: T.round)
           .background {
-            if on { Capsule().fill(T.pick).padding(.vertical, T.s1).matchedGeometryEffect(id: id, in: space) }
+            if on { Capsule().fill(T.chip).padding(.vertical, T.s1).matchedGeometryEffect(id: id, in: space) }
           }
           .contentShape(Rectangle())
         }
@@ -107,7 +107,6 @@ private struct PadTabs: View {
     }
     .fixedSize()
     .padding(.horizontal, T.s1)
-    .glassEffect(.regular.interactive(), in: Capsule())
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isTabBar)
   }
@@ -127,9 +126,11 @@ struct PadListButton: View {
   @Environment(PadNav.self) private var pad
   @Environment(\.accessibilityReduceMotion) private var still
   var body: some View {
-    RoundButton(icon: "sidebar.left", label: pad.listFolded ? "Liste einblenden" : "Liste ausblenden") {
-      withAnimation(still ? nil : .snappy(duration: 0.25)) { pad.toggleList() }
+    Button { withAnimation(still ? nil : .snappy(duration: 0.25)) { pad.toggleList() } } label: {
+      Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(T.ink).frame(width: T.round, height: T.round).contentShape(Rectangle())
     }
+    .buttonStyle(ComposerPress())
+    .accessibilityLabel(pad.listFolded ? "Liste einblenden" : "Liste ausblenden")
     .contentShape(.hoverEffect, Circle()).hoverEffect(.highlight)
   }
 }

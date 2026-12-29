@@ -14,8 +14,8 @@ struct BereichView: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   let areaId: String
-  /// Shown in place of Home's overview (the Bereich pill chose it): no back button, no composer; the frame's head
-  /// and plus ("Neue Session in …") take their place.
+  /// Shown in place of the start page (chosen in the Seitenleiste): the menu button instead of back, Jeff's field at
+  /// the foot, which starts sessions in this Bereich or project.
   var embedded = false
 
   /// Opened as this project's page from a session, the coordinator or the iPad's list: back leads there, not to the
@@ -112,11 +112,10 @@ struct BereichView: View {
   /// Projects only where the Bereich has a vault folder or projects; else the plain list of what runs.
   private var hasProjects: Bool { pj?.vault != nil || !projects.isEmpty }
 
-  /// An empty project's one line (DESIGN.md §9 "Leerzustände"): "Keine Sessions." and how to start one, where it starts:
-  /// the composer under a pushed Bereich, the plus in the app frame. Abgeschlossen: nothing new starts, so no call to begin.
-  static func emptyProject(closed: Bool, composer: Bool, agent: String) -> String {
-    if closed { return "Keine Sessions." }
-    return composer ? "Keine Sessions. Schreib \(agent) unten, womit er anfangen soll." : "Keine Sessions. Mit dem Plus unten startest du eine."
+  /// An empty project's one line (DESIGN.md §9 "Leerzustände"): "Keine Sessions." and how to start one: the field
+  /// at the foot. Abgeschlossen: nothing new starts, so no call to begin.
+  static func emptyProject(closed: Bool, agent: String) -> String {
+    closed ? "Keine Sessions." : "Keine Sessions. Schreib \(agent) unten, womit er anfangen soll."
   }
 
   // MARK: Body
@@ -133,7 +132,7 @@ struct BereichView: View {
           }
           .buzzPage()
           .safeAreaInset(edge: .bottom) { NewSessionComposer(areaId: areaId, project: filter) { self.error = $0 }.readingWidth() }
-      } else if embedded { list(m).refreshable { hold = false; await reload() }.rootFrame { head(m) } } else {
+      } else if embedded { list(m).refreshable { hold = false; await reload() }.rootFrame { head(m) } foot: { StartField() } } else {
         list(m)
           .overviewHead { head(m) }
           .buzzPage()
@@ -204,8 +203,8 @@ struct BereichView: View {
       // chip) for the same sessions in the project's list; a new identity per scope draws each list fresh.
       .id(filter ?? "")
     }
-    // Embedded, the glass tab bar and the plus float over the list: the last row stands clear above them (as Home).
-    .contentMargins(.bottom, embedded ? T.barRoom : 0, for: .scrollContent)
+    // Embedded, Jeff's field and the navigation fade the list out: the last row ends above that.
+    .contentMargins(.bottom, embedded ? T.s6 : 0, for: .scrollContent)
     .scrollDismissesKeyboard(.interactively)
   }
 
@@ -492,7 +491,7 @@ struct BereichView: View {
     }
     // One calm line for a project where nothing happened yet, not a stack of "Keine …".
     if m.need.isEmpty && run.isEmpty && fertig.isEmpty && ms.isEmpty {
-      EmptyLine(text: Self.emptyProject(closed: fp?.closedDate != nil, composer: !embedded, agent: store.config?.agent.name ?? "Jeff"))
+      EmptyLine(text: Self.emptyProject(closed: fp?.closedDate != nil, agent: store.config?.agent.name ?? "Jeff"))
         .padding(.top, T.s4)
     }
     artifactSection(id)
@@ -620,13 +619,13 @@ struct BereichView: View {
 
 
   /// The head (Bar.swift RootHeader): the Bereich's name and numbers in the bubble; in a project a round back button
-  /// to the whole Bereich before it, the project's tile in it and its "…" where the Kalender stands. Pushed (from
-  /// "Alle Bereiche") the back button leads out and the Bereich's tile shows, without bell and face.
+  /// to the whole Bereich before it, the project's tile in it and its "…" on the right. Pushed (from
+  /// a session) the back button leads out and the Bereich's tile shows.
   @ViewBuilder private func head(_ m: BModel) -> some View {
     let sub = countText(HomeStatus.parts(need: m.counts.need, blocked: 0, run: m.counts.run, neu: m.counts.neu))
     if let filter {
       RootHeader(back: { if filter == start { dismiss() } else { withAnimation(.snappy(duration: 0.22)) { self.filter = nil } } }, backLabel: filter == start ? "Zurück" : "Alle Projekte in \(area?.label ?? "diesem Bereich")",
-                 tile: AnyView(ProjectIcon(id: fp?.id ?? filter, name: fp?.name ?? filter, size: 28)), title: fp?.name ?? filter, sub: sub, root: embedded) {
+                 tile: AnyView(ProjectIcon(id: fp?.id ?? filter, name: fp?.name ?? filter, size: 28)), title: fp?.name ?? filter, sub: sub) {
         if let fp {
           Menu { projectMenu(fp) } label: { RoundIcon(icon: "ellipsis") }
             .accessibilityLabel("Mehr zu \(fp.name)")
@@ -635,7 +634,7 @@ struct BereichView: View {
     } else if embedded {
       RootHeader(title: area?.label ?? "Bereich", sub: sub)
     } else {
-      RootHeader(back: { dismiss() }, tile: area.map { AnyView(AreaTile(area: $0, size: 28)) }, title: area?.label ?? "Bereich", sub: sub, root: false) { EmptyView() }
+      RootHeader(back: { dismiss() }, tile: area.map { AnyView(AreaTile(area: $0, size: 28)) }, title: area?.label ?? "Bereich", sub: sub)
     }
   }
 

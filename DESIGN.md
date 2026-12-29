@@ -660,8 +660,6 @@ check still counts these uses; a new measure needs a row here:
 
 | Measure | Value | Why |
 | :--- | :--- | :--- |
-| `T.barRoom` | 120 | below an overview's last row, clear of the glass tab bar and the plus |
-| `T.barRoomCards` | 100 | the same under the cards of Eingang and Mail |
 | `T.headRoom` | 72 | beside a chat's title without an avatar: margin 16, round button 44, 12 |
 | `T.bubbleRoom` | 72 | the side a message bubble keeps free, so it reads as his or hers |
 | `T.bubbleRoomBuzz` | 64 | the same in Buzz |
@@ -1267,10 +1265,37 @@ Finder files stay as they are. New rows of this kind get `dragProps(...)`. Not o
 
 ## 12. iPhone (Buzz look, Alex 10 Dec)
 
-**Home (Alex, 15 Dec):** the same grouping and status words as the Mac's main view (`Views/Home.swift`
-`HomeGroupView`, rules in `Core/HomeStatus.swift`): the numbers in the head's bubble ("Alle", Navigation 22 Dec),
-then one card per Bereich with hairlines between rows, five rows and "N weitere in …" (opens the Bereich). Never a
-✓ Fertig row under "braucht dich". No Jeff row on top: his main chat is the plus's long press.
+**Startseite (Alex, 29 Dec: "Jeff aufm iPhone muss viel simpler werden. Claude ist da ein gutes Beispiel."; draft mj4;
+`Views/Start.swift`, rules `Core/Tag.swift`):** the first tab says only what counts now.
+
+- Top to bottom: the menu button (left) and the Wegwerf-Chat's ghost (right), the greeting (28 bold on the content edge),
+  **at most one card**, one row "Heute", one row "Sessions", at the foot Jeff's field. Details only after a tap.
+- **The card** (`StartCard`: surface, radius 24, 20/16 inside): what waits for Alex before an appointment before a Zusage
+  (`Tag.block`). "Braucht dich": the session that waits longest, with its question's own answers as buttons (up to three
+  short ones, else "Antworten"; an approval says "Ansehen", never a blind Erlauben) and "N weitere" (Eingang). An
+  appointment counts now from an hour before it ("Jetzt", "In 20 Min"); in the evening "Wie war dein Tag?"; then a Zusage
+  that is overdue or due today; a later appointment last.
+- **Rows** (55 pt, one hairline): "Heute" says "1 Zusage überfällig" in `--st-need` at once, else the Zusagen, else the
+  Termine; "Sessions" says "4 laufen · 16 neu" and opens the Seitenleiste.
+- **Empty day:** only the greeting and "Heute steht nichts an, und auf dich wartet nichts." in the page's middle, field, navigation.
+- **Blatt "Heute"** (`Views/Heute.swift`), as high as its day: "Dein Tag in einer Minute" (Anhören: the system's voice),
+  Termine with "Fokuszeit für X? · Schützen" where a Bereich wants focus time, Zusagen (tick with Rückgängig, "Neu
+  vereinbaren": a draft to copy or share, never sent), "Von Jeff erledigt" with "Stimmt nicht", the Kalender top right.
+- **Feld** (`StartField`, the `Composer` in its start shape): one line at rest (56 pt, radius 28, 12 pt from the sides, on
+  `T.lift` with a soft shadow); with the cursor or words the text on top over the whole width, up to six lines, below it
+  plus, mic and Senden, right over the keyboard; the navigation goes while the keyboard is up. The plus is a system menu:
+  Kamera, Fotos, Datei; Bereich ("Automatisch" or the pick), Befehle, Mit Jeff sprechen. "Bereich" opens **"Wohin damit?"**
+  (`Views/Wohin.swift`: Automatisch, Ohne Bereich, each Bereich with its projects, search, new project); only a pick by hand stands
+  as a chip in the field. On a Bereich's page the field writes there ("Neue Session in …"). None in Eingang, Buzz, Mail.
+- Over the field Jeff's question **"Wohin gehört „…“?"** (`T.bluebg`, blue hairline) for the newest session he could not
+  place; it goes while Alex writes.
+
+**Seitenleiste** (`Views/Side.swift`): the menu button, "Sessions" or a swipe from the left edge; 85 % of the width, at most
+360 pt, the page moves aside under a veil (tap, swipe left or VoiceOver's escape close it). Mail, Kalender, Jeffs Chat;
+Braucht dich, Läuft (Unter-Sessions indented), Neu (four, then "N weitere neue"); Bereiche with the count of their open
+sessions and their coordinators under them, "Ohne Bereich" first; "Weitere": gesehene, erledigt oder älter, ausgeblendet, each behind
+one line. At its foot Alex's face (Einstellungen), the search (sessions incl. hidden ones, Bereiche, projects) and a black
+round button for a new session (the field with the cursor in it). A session row is its title and its mark, nothing else.
 
 The native app (`ios/`) follows the Buzz iOS app, not the desktop sheet layout. Tokens and fixed measures live
 only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chrome.swift`.
@@ -1278,37 +1303,23 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 - **Ground:** pure black `#000` (dark) / white (light), monochrome. Surfaces `#1c1c1e` (buttons, composer, cards,
   sheet), someone else's bubble `#262628`, tiles and groups `#2c2c2e`, hairline `#2c2c2e`, text white, secondary
   `#8e8e93`, a quiet (read) row `#c7c7cc`. System font with Dynamic Type (34 bold title, 17 semibold section, 17 row, 13 meta).
-- **App frame on the four overviews** (Jeff, Eingang, Buzz, Mail; Alex, 10 Dec; navigation reworked 22 Dec,
-  drafts `jeff-screenshots/ios-nav-entwurf-2026-12-22`; `Design/Bar.swift`):
-  - **Head.** Left a Liquid Glass bubble with the page's title and, below it, its numbers from the shared count
-    (`HomeStatus.parts`: "1 braucht dich · 3 laufen · 6 neu", what waits for Alex in the "braucht dich" colour) or
-    Mail's folder ("Für dich"); with nothing to say the second line is left out. Titles: "Alle", the Bereich's name,
-    the project's name, Eingang, Buzz, Mail. Right the Kalender, the bell (blue dot when something waits; opens the
-    Eingang) and Alex's face (Einstellungen), all 44 pt. In a project a round glass back button stands before the
-    bubble (to the whole Bereich), the bubble carries the project's tile and its "…" takes the Kalender's place. No
-    large title lines and no Bereich pill on these pages. The head stops growing at `.xxLarge` like the system's
-    bar; a long name shrinks a little, then ends in "…".
-  - **Capsule.** At the bottom a Liquid Glass capsule: where the Jeff tab was, the Bereich button (the chosen
-    Bereich's tile, Jeff for "Alle", and ⌃⌄), then Eingang, Buzz and Mail as icons only, the current one on a chip,
-    a blue dot on Eingang instead of a count. On the overview a tap on the Bereich button opens the Bereich menu
-    upwards, flush left above the capsule: Alle and every Bereich from the config, a blue dot where something waits,
-    a check on the current one, and under each Bereich its coordinators (44 pt, `--ink2`; Alex, 29 Dec), nothing else;
-    past two thirds of the screen it scrolls. From Eingang, Buzz or Mail the first tap only leads back to the chosen
-    Bereich's overview; the next one opens the menu. Choosing a Bereich shows its list in place of the overview and
-    tints a soft glow from the top in its colour (neutral for Alle).
-  - **Plus.** Beside the capsule a round glass plus. A tap opens the same small glass menu everywhere, flush right
-    above it: "Neu" (with the place beside it when a Bereich is chosen), "Neuer Voice Chat" (waveform) and "Neue
-    Session" (square.and.pencil); the plus turns into an ×, a tap beside the menu closes it. Never both menus at
-    once. A long press (and VoiceOver's "Frag Jeff", Siri's "Jeff fragen") opens Jeff's main chat with the keyboard
-    up; it keeps the chat Jeff and Alex were in. Siri's "Jeff anrufen" starts a call at once, always without a Bereich;
-    an open sheet closes first, a running call goes on.
-  - **Where new things start.** In the chosen Bereich or project, from Eingang, Buzz and Mail too (the last chosen
-    one). Neue Session: the "Neue Session" screen (the Bereich in the head, composer at the foot, it turns into the
-    session once sent); under "Alle" a new, empty conversation with Jeff without a Bereich, never his main chat.
-    Neuer Voice Chat: GPT Live at once, in a new conversation in that place (`NewTalk` in `Core/Chat.swift`); the
-    session is only made when Jeff first hears something, so a call ended at once leaves nothing, and afterwards it
-    stands in the lists like any other. Jeff's main chat stays remembered through both.
-  - Pushed screens (chats, full lists) have neither head bubble nor capsule.
+- **App frame on the overviews** (Jeff, Eingang, Buzz, Mail; Alex, 29 Dec; `Design/Bar.swift`):
+  - **Head.** Left the round menu button (two lines, glass, 44 pt), beside it a Liquid Glass bubble with the page's title and
+    its numbers from the shared count (`HomeStatus.parts`, what waits in the "braucht dich" colour) or Mail's folder; the start
+    page has no bubble. Nothing on the right but the page's own button (the ghost, a project's "…"): no bell, no Kalender,
+    no face. In a project a round glass back button takes the menu's place. A Bereich tints a soft glow from the top. The
+    head stops growing at `.xxLarge`.
+  - **Navigation.** At the foot Jeff, Eingang and Buzz straight on the page: no capsule, glass, line or shadow (Alex, 29 Dec:
+    "Pille nur aufs ausgewählte Ding und der Rest sitzt seamless unten drinne"). Only the chosen symbol is filled and stands on
+    a flat neutral pill (69 × 45, `T.chip`); steps of 104 pt, the whole step is the hit area. A blue dot on Eingang while
+    something waits (VoiceOver: "Eingang, etwas wartet"). The page fades into the ground under it. 30 pt to the bottom edge
+    over the home indicator, 8 on a phone with a home button. A tap on Jeff leads back to where he stood; the next to the start page.
+  - **No second plus** (Alex, 29 Dec). What it did: Neue Session = the field or the Seitenleiste's black button; Neuer Voice
+    Chat = "Mit Jeff sprechen" in the field's plus; its long press = "Jeffs Chat" in the Seitenleiste (and Siri's "Jeff fragen").
+    Siri's "Jeff anrufen" starts a call at once, always without a Bereich; an open sheet closes first, a running call goes on.
+  - **Where new things start.** "Automatisch" on the start page (Jeff sorts after the first message), the shown Bereich or
+    project on its page, else Alex's pick. A voice chat makes its session only when Jeff first hears something (`NewTalk`).
+  - Pushed screens (chats, full lists) have neither head bubble nor navigation.
 - **Overview content:** the head's bubble names the page (no large title on the overviews), sections with a 17pt heading, plain 44pt rows with a 24pt
   icon column and no background, chevron or separator. Unread/waiting/working is semibold ink, the rest regular and
   quiet. No count badges in rows.
@@ -1336,9 +1347,6 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     own name; what happened is said once, in its context line (§9 "Eingang-Karte").
   - **Tokens.** Text uses the Dynamic Type tokens (`T.meta`, `T.time`, `T.tag`, `T.toast`, …), radii `T.tileRadius`,
     `T.cardRadius`, `T.groupRadius`, `T.bubbleRadius`; a new raw `.font(.system(size:))` is for glyphs only.
-  - **Tab bar.** The capsule and the plus sit as far from the bottom edge as from the sides (into the screen's
-    rounded corner, below the safe-area line). On the smallest iPhone both fit side by side with 16 pt margins.
-    The two menus grow with the type size (`@ScaledMetric`, at most 343 pt).
   - **Never wider than the screen.** No `Spacer` between a stretching text and what follows it (it adds the stack's
     spacing twice and steals width): the text takes `frame(maxWidth: .infinity)`. No `fixedSize` word in a bar that
     must fit a small iPhone; the tab bar and the head stop growing at `.xxLarge`. The four tabs share one ZStack, so one wide
@@ -1405,8 +1413,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
 
 Deliberate departures from the rest of this file on the iPhone: the own bubble is Buzz blue (`#3451d1`), not
 ink; primary buttons are white-on-black capsules; the source colour band on Eingang cards is gone (the logo stays).
-Departures from Buzz: an own tab capsule with a plus instead of Buzz's search / Neu / agent bar, because Jeff has
-four places, not one list; no emoji button in the composer; the mic dictates and the waveform opens GPT Live (Diktieren, above); "Link kopieren"
+Departures from Buzz: three symbols and Jeff's field instead of Buzz's search / Neu / agent bar, the rest in the
+Seitenleiste; no emoji button in the composer; the mic dictates and the waveform opens GPT Live (Diktieren, above); "Link kopieren"
 copies a `nostr:nevent` link (any Nostr client opens it) and "Thread folgen" is Jeff's own (new replies wait in
 the Eingang), since neither is a Buzz relay feature; Jeff's transcripts have no day lines and no time
 above Alex's bubble (the lines carry no timestamps); the thread hint has no reply faces (the API sends only a count);
@@ -1420,9 +1428,10 @@ The same app with its own frame in a wide window (iPad, regular width, at least 
 iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Views `ios/Jeff/Views/Pad*.swift`, rules
 `Core/PadState.swift`; everything inside the frame (transcript, composer, cards, lists) is the iPhone's.
 
-- **One bar on top** over the whole window, like the navbar on the desktop (Alex, 28 Dec, after build 99): the tabs Heute,
-  Sessions, Eingang (count), Kalender, Buzz, Mail as one glass capsule in the window's middle; on the same line at the
-  right voice chat and Neue Session (one capsule) and Alex's face (Einstellungen), the same in every tab. Never a
+- **One bar on top** over the whole window, like the navbar on the desktop (Alex, 28 Dec, after build 99): the tabs Jeff,
+  Sessions, Eingang (count), Kalender, Buzz, Mail in the window's middle, without a capsule: only the chosen one has a flat
+  pill (`T.chip`; Alex, 29 Dec); on the same line at the right voice chat, Neue Session and Alex's face (Einstellungen),
+  as quiet as the list's button on the left, the same in every tab. Never a
   navigation on the left. It is Jeff's own (`PadBar`), from system parts: the system's tab bar gives each column a second,
   mostly empty row for its buttons and lets a sidebar run up beside the tabs. In a narrow window the tabs stand closer,
   then smaller, then as symbols; the chosen one is semibold in a width it always has, and the count hangs at the
@@ -1437,13 +1446,16 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   messages and composer share the reading column (`T.readWidth` 720 with 16 inside, centred); "…" ends under the face.
   `PadFrameTests` measures all of it, at most 1 pt off.
 - **The list** is 360 pt wide in every tab, so nothing jumps between them. Folded it is gone in every tab. Its button always
-  stands at the left end of the bar (16 pt, on the tabs' middle), folded or not; Heute and Kalender have no list and no
+  stands at the left end of the bar (16 pt, on the tabs' middle), folded or not; Jeff and Kalender have no list and no
   button. Why (Alex, 28 Dec, build 104): in the list's head it was wedged under the tabs, with the bar empty where it
   belongs, and it changed its place with every tap. The Bereich stays in the list's head: upright the bar has no room for it.
+- **Jeff** (Alex, 29 Dec; before: Heute): the iPhone's start page in the reading column with its field at the foot and the ghost
+  in the head row (`PadStart`). "Sessions" shows "Alle Sessions" by Bereich in the same tab (`PadAll`). What is sent opens in
+  Sessions. The field keeps its own place; the list's Bereich does not move it. ⌘2 in a narrow window opens the Seitenleiste.
 - **Sessions:** the list shows only the chosen Bereich, one folding group per project, last active on top; what waits,
   runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
   (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
-  Jeff's still over the question (over the keyboard only the question). Heute is the iPhone's overview "Alle".
+  Jeff's still over the question (over the keyboard only the question). 
   A group's name opens the project's coordinator (without one its page, `BereichView(start:)`), its arrow (44 pt) folds;
   the Bereich menu lists the coordinators under their Bereich (Alex, 29 Dec).
 - **Eingang:** compact rows left, the whole card right (Alex, 28 Dec: on build 100 the cards stood in the list and the
@@ -1462,7 +1474,7 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   (42 %), upright the document is on top (56 %); a grip (17 pt to see, 44 to take) moves the border, neither part under
   320 pt. Two fingers or a double tap zoom; share and × in its head. A picture has a 10 % black/white hairline. Every
   other file opens as on the iPhone.
-- **A window that turns or changes its size** keeps the open session, the words not sent, a running dictation and the line
+- **A window that turns or changes its size** keeps the open session, the words not sent (also the start field's and those of "Neue Session", which go on in it), a running dictation and the line
   Alex reads. One window only (store, chat, voice and dictation are app-wide). In a small window what stands in the top left
   corner moves clear of the system's three window buttons, at least 8 pt away (`windowButtons()`).
 - **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the document. Holding ⌘ lists them.

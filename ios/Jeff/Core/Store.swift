@@ -29,6 +29,8 @@ final class Store {
   var sessionsLoaded = false
   /// Bumped on every new or changed Buzz message (live), so open Buzz pages reload.
   var buzzTick = 0
+  /// Today for the start page (Core/Tag.swift).
+  let tag = TagModel()
   /// Bumped when the calendar or the plan changed on the server (live calendar.changed / plan.changed): the Kalender reloads.
   var calTick = 0
   /// What a running Hermes turn does right now (session.activity: a tool name, "denkt nach", "schreibt"), by session id.
@@ -148,6 +150,7 @@ final class Store {
     reloads += 1
     Task { await loadFaces() }
     Task { await reloadBereiche() }
+    Task { await tag.load() }
     door = why
     error = cc == nil ? "Jeff ist gerade nicht erreichbar." : nil
     if let t0 { Perf.note("refresh done", ms: Date().timeIntervalSince(t0) * 1000) }
@@ -354,7 +357,8 @@ final class Store {
       else { await reloadBereiche() }
     case "meetings.changed":
       for a in meetings.keys { await loadMeetings(a) }
-    case "calendar.changed", "plan.changed": calTick += 1
+    case "calendar.changed", "plan.changed": calTick += 1; await tag.loadDay()
+    case "zusagen.changed": await tag.loadZusagen()
     case "config.changed": config = (try? await API.get("/api/config", as: AppConfig.self)) ?? config
     default: break
     }

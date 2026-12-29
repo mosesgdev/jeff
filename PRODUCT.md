@@ -147,9 +147,15 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
 - The navbar on top is the main view (Alex, 22 Dec: he uses only the navbar). It holds the same places: Jeff,
   Eingang and the Bereich switch left, search middle, modules and user menu right. The rail is the second form per
   device (⌘⇧S), collapsed (64px); its open form (200px) never appears in mockups, artifacts or screenshots.
-- The iOS app runs on iPhone and iPad (Alex, 28 Dec). On the iPad the places are tabs on top (Heute, Sessions, Eingang,
+- The iOS app runs on iPhone and iPad (Alex, 28 Dec). On the iPad the places are tabs on top (Jeff, Sessions, Eingang,
   Kalender, Buzz, Mail), with a list and what it opened side by side; pictures and PDFs open beside the chat. Both get their
   notices at the same time. `DESIGN.md` §12 "iPad".
+- **iPhone, one simple start page (Alex, 29 Dec: "muss viel simpler werden", like Claude).** The first tab greets Alex, shows at
+  most one thing that counts now (Braucht dich before Termin before Zusage), one line "Heute" and one line "Sessions", and Jeff's
+  field at the foot. Only Jeff, Eingang and Buzz stand in the navigation. Everything else is in the Seitenleiste (sessions,
+  Bereiche with their coordinators, Kalender, Mail, Jeffs Chat, search, Profil) or in the field's plus (files, Bereich,
+  commands, voice). Zusagen, Termine, Fokuszeit and "Wie war dein Tag?" are behind "Heute", by the web's rules
+  (`Core/Tag.swift` = `web/src/lib/heute.ts`; change both together). The iPad's tab "Jeff" is the same page. `DESIGN.md` §12.
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.
@@ -312,7 +318,7 @@ Bereich is known (29 Dec): 73 right, 0 wrong, 92 asked (90 of them with the righ
 1 throwaway.
 
 **Wegwerf-Chat (Alex, 29 Dec: "einfach Wegwerf-UI wie bei Claude").** The ghost top right in an empty new chat (Jeff's page
-on the web and Mac, a new chat on iPhone and iPad) makes the next chat a Wegwerf-Chat; it switches back until something is
+on the web and Mac, the start page and a new chat on iPhone and iPad) makes the next chat a Wegwerf-Chat; it switches back until something is
 sent, and the typed text stays. It is an ordinary Hermes session in the ordinary profile, with memory and all tools, and
 nothing is deleted, so it is never called Inkognito, privat or gelöscht. The record is marked at its start (`ghost`,
 archived at once: `server/sessions/index.ts`), so no list, no count and not the Eingang has it, and Jeff never sorts it.
@@ -390,8 +396,8 @@ show as dashed routine rows; a routine opens with its schedule, next runs and a 
 its profile, read back). Jeff's suggestions (Hermes tool `jeff_calendar_propose`) are dashed cards with Annehmen /
 Ablehnen; nothing is written before the click. An event (or its whole series) takes a project of its Bereich; "Mit Jeff
 besprechen" starts a session there with the event. Server: `server/calendar` (data `data/calendar.json`: project
-links and suggestions). The side column's Termine card opens it. On the iPhone (Alex, 21 Dec) the calendar button in
-the head opens it full screen: Tag, Woche, Liste and Planen with the same writes (tap free time to create, long press to
+links and suggestions). The side column's Termine card opens it. On the iPhone (Alex, 21 Dec) "Kalender" in
+the Seitenleiste (and in the sheet "Heute") opens it full screen: Tag, Woche, Liste and Planen with the same writes (tap free time to create, long press to
 move, inspector sheet to edit, delete, assign a project or discuss it with Jeff); the duration changes in the editor.
 
 **Kalender → Planen (Time-Blocking, Alex 20/21 Dec).** "Planen" (P) beside Tag/Woche/Monat switches the page into

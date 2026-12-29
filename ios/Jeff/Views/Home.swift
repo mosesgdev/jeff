@@ -1,6 +1,5 @@
-// The first tab: what runs and waits, grouped by Bereich ("Alle"), or the Bereich chosen with the capsule's Bereich
-// button. The head's bubble carries the title and the numbers; Jeff's main chat is a long press on the plus
-// (DESIGN.md §12 "iPhone").
+// The first tab: the start page (Views/Start.swift), or the Bereich chosen in the Seitenleiste, and everything pushed
+// over it (DESIGN.md §12 "iPhone").
 import QuickLook
 import SwiftUI
 
@@ -8,34 +7,22 @@ struct HomeView: View {
   @Environment(Store.self) private var store
   @Environment(Chat.self) private var chat
   @Environment(AppNav.self) private var nav
-  @Environment(\.scenePhase) private var phase
   @State private var path = NavigationPath()
-  /// DESIGN.md "Sessionliste: Ordnung": once Alex opens something from Home, its order holds (opening only takes
-  /// "neu" away, a live update only changes the mark), so he comes back to the list he left. It sorts again on
-  /// pull to refresh, after the app was in the background, or when he leaves the tab from Home itself.
-  @State private var order = HeldOrder()
-  @State private var hold = false
   private var router = PushRouter.shared
 
   var body: some View {
     NavigationStack(path: $path) {
       Group {
-        // A Bereich chosen with the Bereich button replaces the overview in place (it brings its own head).
-        if let id = nav.area, store.area(id) != nil { BereichView(areaId: id, embedded: true) }
-        else { overview.rootFrame { RootHeader(title: "Alle", sub: countText(totals)) } }
+        // A Bereich chosen in the Seitenleiste replaces the start page in place (it brings its own head).
+        if let id = nav.area, store.area(id) != nil { BereichView(areaId: id, embedded: true) } else { StartPage() }
       }
       .navigationDestination(for: Dest.self) { d in
         switch d {
         case .jeff: JeffChatView()
         case .jeffAsk: JeffChatView(focus: true)
-        case .newJeff: JeffChatView(focus: true, fresh: true)
         case .area(let id): BereichView(areaId: id)
-        case .areas: AreasView()
-        case .newSession(let id):
-          NewSessionView(areaId: id) { sid in
-            // The new session takes this screen's place: back leads to the Bereich, not to an empty form.
-            path = NavigationPath(); path.append(sid)
-          }
+        case .loose: LooseView()
+        case .sending: SendingPage()
         }
       }
       .navigationDestination(for: String.self) { SessionView(id: $0) }
@@ -54,20 +41,33 @@ struct HomeView: View {
       }
       #endif
     }
-    // The Bereich button and the plus (Bar.swift): back to the overview, a new session where the capsule stands
-    // (Jeff without a Bereich under "Alle"), Jeff's main chat with the keyboard up.
+    // The Seitenleiste, the field and the shortcuts (Bar.swift AppNav).
     .onChange(of: nav.go, initial: true) { _, g in
       guard let g else { return }
       nav.go = nil
+      // The field's own session only takes the place of the page that waits for it: Alex may be elsewhere by now.
+      if case .started(let id) = g {
+        if sending { sending = false; path = NavigationPath(); path.append(id) }
+        return
+      }
+      sending = false
       path = NavigationPath()
       switch g {
-      case .overview: break
-      case .newSession:
-        if let a = nav.target(known: { store.area($0) != nil }).area { path.append(Dest.newSession(a)) } else { path.append(Dest.newJeff) }
+      case .overview, .started: break
+      case .newSession: nav.start.want()
       case .ask: path.append(Dest.jeffAsk)
       case .project(let p): path.append(p)
+      case .session(let id): path.append(id)
+      case .loose: path.append(Dest.loose)
       }
     }
+    // Sent from the field: its words and the working line at once, the session as soon as it is made; when it could not
+    // be, the start page comes back with the words in the field.
+    .onChange(of: nav.start.pending != nil) { _, on in
+      if on, path.isEmpty, nav.tab == 0 { sending = true; path.append(Dest.sending) }
+      else if !on, sending, nav.start.error != nil { sending = false; path = NavigationPath() }
+    }
+    .onChange(of: path.count) { if path.isEmpty { sending = false } }
     // A tapped notice about a session: the shared session view, on top of the overview (back leads there).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let id = t?.session else { return }
@@ -77,9 +77,6 @@ struct HomeView: View {
       path = NavigationPath()
       path.append(id)
     }
-    .onChange(of: path.count) { if path.count > 0 { hold = true } }
-    .onChange(of: phase) { if phase == .background { hold = false } }
-    .onChange(of: nav.tab) { if nav.tab != 0 && path.isEmpty { hold = false } }
     // "Solo-Chat mit Jeff" from a Buzz message: a fresh conversation that starts with the message as material.
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { n in
       guard let t = n.object as? String else { return }
@@ -90,63 +87,9 @@ struct HomeView: View {
     }
   }
 
-  private var overview: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red).padding(.leading, T.inset).padding(.bottom, T.s2) }
-        groupsView
-        allAreas
-      }
-      .padding(.horizontal, T.pad)
-    }
-    // The last row stands clear above the glass tab bar and the plus (they float over the list).
-    .contentMargins(.bottom, T.barRoom, for: .scrollContent)
-    // the scroll indicator ends where the content does, above the tab bar
-    .contentMargins(.bottom, T.barRoom, for: .scrollIndicators)
-    .refreshable { hold = false; await store.refresh() }
-  }
-
-  enum Dest: Hashable { case jeff, jeffAsk, newJeff, area(String), areas, newSession(String) }
-
-  /// The head's numbers, as on the Mac: "N brauchen dich · N laufen · N neu" (the sum of the groups below).
-  private var totals: [(text: String, blue: Bool)] {
-    let t = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
-    return HomeStatus.parts(need: t.need, blocked: 0, run: t.run, neu: t.neu)
-  }
-
-  /// Home grouped by Bereich (web: views/Home.tsx, DESIGN.md "Jeff-Hauptansicht"): what needs Alex, runs or is
-  /// new; never a "Fertig" row as "braucht dich".
-  private var groups: [HomeGroup] {
-    let gs = Perf.measure("home groups", "\(store.sessions.count) sessions") { HomeStatus.groups(store.sessions, areas: store.config?.areas ?? [], now: store.clock) }
-    return order.arrange("groups", gs, hold: hold, id: \.id).map { g in
-      var g = g
-      g.rows = order.arrange("rows:\(g.id)", g.rows, hold: hold, id: \.id).map { r in
-        HomeRow(session: r.session, kind: r.kind, kids: order.arrange("kids:\(r.id)", r.kids, hold: hold, id: \.id))
-      }
-      return g
-    }
-  }
-  @State private var allLoose = false
-
-  @ViewBuilder private var groupsView: some View {
-    let gs = groups
-    if gs.isEmpty {
-      EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …").padding(.top, T.gapSec)
-    }
-    ForEach(gs) { g in
-      HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: store.config?.areas ?? []), all: g.id.isEmpty && allLoose, first: g.id == gs.first?.id, open: { path.append($0) }) {
-        if g.id.isEmpty { allLoose = true } else { withAnimation(.snappy(duration: 0.22)) { nav.area = g.id } }
-      }
-    }
-  }
-
-  /// Every Bereich stays one tap away (the pill above does the same).
-  @ViewBuilder private var allAreas: some View {
-    if !(store.config?.areas ?? []).isEmpty {
-      NavigationLink(value: Dest.areas) { PlainRow(title: "Alle Bereiche") { RowSymbol(name: "square.grid.2x2") } }
-        .buttonStyle(.plain).padding(.top, T.gapSec)
-    }
-  }
+  enum Dest: Hashable { case jeff, jeffAsk, area(String), loose, sending }
+  /// The page of the field's session that is being made stands in front.
+  @State private var sending = false
 }
 
 /// "1 braucht dich · 3 laufen · 6 neu": the parts that wait for Alex in the "braucht dich" amber.
@@ -155,7 +98,7 @@ struct CountLine: View {
   var body: some View { (countText(parts) ?? Text("")).lineLimit(1) }
 }
 
-/// One Bereich on Home: its name and counts, then one card with its rows (hairlines between them, never a card
+/// One Bereich in the iPad's overview (Views/PadRoot.swift): its name and counts, then one card with its rows (hairlines between them, never a card
 /// per row). Five rows, then "N weitere in …", which opens the Bereich (`more`).
 struct HomeGroupView: View {
   let group: HomeGroup
@@ -290,37 +233,17 @@ struct HomeRowStyle: ButtonStyle {
   }
 }
 
-/// Every Bereich, pushed from "Alle anzeigen" on Home.
-struct AreasView: View {
-  @Environment(Store.self) private var store
-  @Environment(AppNav.self) private var nav
-  @Environment(\.dismiss) private var dismiss
-  var body: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 0) {
-        LargeTitle(text: "Bereiche")
-        ForEach(store.config?.areas ?? []) { a in
-          Button { nav.area = a.id; dismiss() } label: { AreaRow(area: a) }.buttonStyle(.plain)
-        }
-      }
-      .padding(.horizontal, T.pad).padding(.bottom, T.s8)
-    }
-    .overviewHead { OverviewBar { BackButton() } trailing: { EmptyView() } }
-    .buzzPage()
-  }
-}
-
 /// The owner's face from the server (the profile button top right), a person symbol until it loads.
 struct ProfileFace: View {
   var size: CGFloat = T.round
+  var glass = true
   var body: some View {
-    AsyncImage(url: API.url("/api/user/avatar")) { phase in
+    let face = AsyncImage(url: API.url("/api/user/avatar")) { phase in
       if let img = phase.image { img.resizable().scaledToFill() }
       else { Image(systemName: "person.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink) }
     }
     .frame(width: size, height: size)
-    .glassEffect(.regular.interactive(), in: Circle())
-    .clipShape(Circle())
+    if glass { face.glassEffect(.regular.interactive(), in: Circle()).clipShape(Circle()) } else { face.background(T.surface).clipShape(Circle()).overlay { Circle().strokeBorder(T.ink.opacity(0.1), lineWidth: 0.5) } }
   }
 }
 
@@ -380,7 +303,7 @@ struct JeffChatView: View {
   @Environment(GPTLive.self) private var live
   @Environment(PadNav.self) private var pad: PadNav?
   /// A conversation opened from a list, or a new one ("Neue Session" under "Alle"): a chat of its own, so Jeff's
-  /// main chat (the plus's long press, the Jeff chat) stays what it was.
+  /// main chat ("Jeffs Chat" in the Seitenleiste) stays what it was.
   @State private var own = Chat(remember: false)
   /// The ghost is on, or its chat is shown here (Ghost.swift): never Jeff's remembered main chat.
   @State private var ghosted = false
@@ -398,11 +321,11 @@ struct JeffChatView: View {
   /// Throwaway questions that were put away: still here, one tap opens them (the iPad's search finds them too).
   var hidden: [Session] { store.sessions.filter { $0.autoHidden == true && $0.harness == "hermes" }.sorted { $0.updatedAt > $1.updatedAt } }
 
-  /// Opened by the plus or "Jeff fragen": the keyboard comes up at once.
+  /// Opened by the Seitenleiste or "Jeff fragen": the keyboard comes up at once.
   var focus = false
   /// A Jeff session without a Bereich opened from anywhere (Eingang, lists, Zuletzt): this chat shows it.
   var open: String? = nil
-  /// A new, empty conversation with Jeff without a Bereich (the plus menu's "Neue Session" under "Alle").
+  /// A new, empty conversation with Jeff without a Bereich (the iPad's "Neue Session" under "Ohne Bereich").
   var fresh = false
   @State private var actions = false
   /// The sheet with this conversation's artifacts (UnterSessions.swift).

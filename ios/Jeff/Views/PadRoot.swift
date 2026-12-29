@@ -1,4 +1,4 @@
-// Jeff on the iPad, in a wide window (DESIGN.md §12 "iPad"): one bar on top (Views/PadFrame.swift) with the tabs Heute,
+// Jeff on the iPad, in a wide window (DESIGN.md §12 "iPad"): one bar on top (Views/PadFrame.swift) with the tabs Jeff,
 // Sessions, Eingang, Kalender, Buzz, Mail, under it a list and what it opened side by side. The chats, lists, the store
 // and every call to the server are the iPhone's; only the frame is the iPad's own. A narrow window gets the iPhone's
 // layout (JeffApp.swift).
@@ -42,6 +42,9 @@ struct PadRoot: View {
       case .newSession: pad.newSession()
       case .ask: pad.ask()
       case .project(let p): pad.show(p.page ? .project(p.area, p.id) : .coordinator(p.area, p.id))
+      case .session(let id): pad.session(id, store, nav)
+      case .started(let id): if pad.tab == .jeff { pad.session(id, store, nav) }
+      case .loose: nav.area = nil; pad.tab = .sessions
       }
     }
     // No answer for this long counts as "not reachable" (a request itself waits 20 s).
@@ -60,7 +63,7 @@ struct PadRoot: View {
 
   @ViewBuilder private func page(_ t: PadNav.Tab) -> some View {
     switch t {
-    case .heute: PadToday()
+    case .jeff: PadStart()
     case .sessions: PadSessions()
     case .eingang: EingangView()
     case .kalender: KalenderScreen()
@@ -126,8 +129,8 @@ struct PadKeys: View {
     if wide { pad.tab = t; return }
     nav.calendar = t == .kalender
     switch t {
-    case .heute: nav.pick(nil)
-    case .sessions: nav.closeMenus(); nav.tab = 0
+    case .jeff: nav.pick(nil)
+    case .sessions: nav.tab = 0; nav.side = true
     case .eingang: nav.tapTab(1)
     case .buzz: nav.tapTab(2)
     case .mail: nav.tapTab(3)
@@ -260,44 +263,70 @@ struct RowLink<V: Hashable, L: View>: View {
   }
 }
 
-// MARK: - Heute
+// MARK: - Jeff
 
-/// "Heute": what waits, runs and is new, by Bereich (the iPhone's overview "Alle"). A row opens in Sessions.
-struct PadToday: View {
+/// The tab "Jeff": the iPhone's start page in the reading column, its field at the foot. "Sessions" leads to every open
+/// session by Bereich, here in the same tab.
+struct PadStart: View {
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   @Environment(PadNav.self) private var pad
+  @Environment(\.accessibilityReduceMotion) private var still
   @State private var all = false
+  var body: some View {
+    Group {
+      if all { PadAll { all = false } }
+      else {
+        Group {
+          if let line = nav.start.pending {
+            Transcript(lines: [line], working: true, runnable: false) { EmptyView() }
+          } else if let why = pad.notice(store) {
+            ScrollView { PadNotice(why: why).padding(.horizontal, T.pad).readingWidth(0) }
+          } else { StartContent { all = true } }
+        }
+        .overviewHead {
+          PadHeadRow(column: true) {} title: { Color.clear.frame(width: 1, height: 1) } trail: { StartGhost() }.background { HeadGround() }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          StartField(asks: true).readingWidth().padding(.top, T.s2).padding(.bottom, Keyboard.shared.up ? 0 : T.s4)
+            .background { FootFade().allowsHitTesting(false) }
+        }
+      }
+    }
+    .background(T.ground.ignoresSafeArea())
+    .onChange(of: pad.tab) { if pad.tab == .jeff { all = false } }
+  }
+}
+
+/// "Alle Sessions": what waits, runs and is new, by Bereich. A row opens in Sessions.
+struct PadAll: View {
+  @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
+  @Environment(PadNav.self) private var pad
+  let back: () -> Void
+  @State private var loose = false
   @State private var order = HeldOrder()
-  @State private var hold = false
   var body: some View {
     let areas = store.config?.areas ?? []
-    let groups = order.arrange("groups", HomeStatus.groups(store.sessions, areas: areas, now: store.clock), hold: hold, id: \.id)
+    let groups = order.arrange("groups", HomeStatus.groups(store.sessions, areas: areas, now: store.clock), hold: true, id: \.id)
     let sum = groups.reduce(into: (need: 0, run: 0, neu: 0)) { $0.need += $1.need + $1.blocked; $0.run += $1.run; $0.neu += $1.neu }
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        if let why = pad.notice(store) { PadNotice(why: why) }
-        else {
-          if let e = store.error { Text(e).font(T.meta).foregroundStyle(T.red) }
-          if groups.isEmpty { EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …") }
-        }
+        if groups.isEmpty { EmptyLine(text: store.online || !store.sessions.isEmpty ? "Keine offenen Sessions." : "Verbinde …") }
         ForEach(groups) { g in
-          HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: areas), all: g.id.isEmpty && all, first: g.id == groups.first?.id, open: { pad.session($0, store, nav) }) {
-            if g.id.isEmpty { all = true } else { nav.area = g.id; pad.tab = .sessions }
+          HomeGroupView(group: g, color: g.id.isEmpty ? T.stNoArea : areaColor(store.area(g.id), in: areas), all: g.id.isEmpty && loose, first: g.id == groups.first?.id, open: { pad.session($0, store, nav) }) {
+            if g.id.isEmpty { loose = true } else { nav.area = g.id; pad.tab = .sessions }
           }
         }
       }
       .padding(.horizontal, T.pad).padding(.bottom, T.s8)
       .readingWidth(0)
     }
-    .refreshable { hold = false; await store.refresh() }
+    .refreshable { order = HeldOrder(); await store.refresh() }
     .overviewHead {
-      PadHeadRow(column: true) {} title: {
-        PadHead(title: "Heute", sub: countText(HomeStatus.parts(need: sum.need, blocked: 0, run: sum.run, neu: sum.neu)))
+      PadHeadRow(column: true) { RoundButton(icon: "chevron.left", label: "Zurück", action: back) } title: {
+        PadHead(title: "Alle Sessions", sub: countText(HomeStatus.parts(need: sum.need, blocked: 0, run: sum.run, neu: sum.neu)))
       } trail: {}.background { HeadGround() }
     }
-    .background(T.ground.ignoresSafeArea())
-    .onAppear { hold = false }
-    .onDisappear { hold = true }
   }
 }

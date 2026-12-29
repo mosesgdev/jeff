@@ -143,6 +143,10 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     Device.installCookie()
     // The Apple Watch asks through this phone (Core/WatchBridge.swift); it may be what launched the app.
     WatchBridge.shared.activate()
+    #if DEBUG
+    // Screenshots: `-JeffNoAsk YES` keeps the system's question away.
+    if UserDefaults.standard.bool(forKey: "JeffNoAsk") { return true }
+    #endif
     Task { @MainActor in
       guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return }
       // The Simulator has no real APNs: `xcrun simctl push` delivers there without a token.

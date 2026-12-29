@@ -42,7 +42,7 @@ struct JeffApp: App {
   }
 }
 
-/// Jeff first; Eingang, Buzz and Mail one tap away in the app's own glass capsule (DESIGN.md 12). The four
+/// Jeff first; Eingang and Buzz one tap away at the foot, Mail in the Seitenleiste (DESIGN.md §12). The four
 /// stacks stay alive side by side (each keeps its place); only the chosen one is shown and reachable.
 struct RootView: View {
   @Environment(Store.self) private var store
@@ -68,27 +68,32 @@ struct RootView: View {
       if now { pad.toPad(nav, store, openSession: router.openSession, front: ChatKeep.shared.front) }
       else { pad.toPhone(nav, router, store, openSession: router.openSession) }
     }
+    .onChange(of: wide ?? wants, initial: true) { _, on in if !on { nav.follows = true } else { nav.follows = false } }
     .environment(nav)
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.ask() }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffCalendar)) { _ in nav.calendar = true }
     #if DEBUG
     // Screenshots: `-JeffOpenTab 1|2|3` starts on Eingang, Buzz or Mail (no taps on live data); `-JeffOpenMenu
-    // area|plus|new` opens the Bereich menu, the plus menu or "Neue Session" (nothing is sent).
+    // side|new|heute|abend|wohin` opens the Seitenleiste, puts the cursor into the field or opens that sheet (nothing is
+    // sent).
     .onAppear {
       let t = UserDefaults.standard.integer(forKey: "JeffOpenTab"); if (1...3).contains(t) { nav.tab = t }
-      switch UserDefaults.standard.string(forKey: "JeffOpenMenu") {
-      case "area": nav.menu = true
-      case "plus": nav.plusMenu = true
+      // A wide iPad window: `-JeffPadTab 0…5`.
+      if let p = UserDefaults.standard.string(forKey: "JeffPadTab").flatMap(Int.init).flatMap(PadNav.Tab.init) { pad.tab = p }
+      let menu = UserDefaults.standard.string(forKey: "JeffOpenMenu") ?? ""
+      switch menu {
+      case "": break
+      case "side": nav.side = true
       case "new": Task { try? await Task.sleep(for: .milliseconds(300)); nav.newSession() }
-      default: break
+      default: Task { try? await Task.sleep(for: .seconds(1.5)); NotificationCenter.default.post(name: .jeffStartSheet, object: menu) }
       }
     }
     #endif
     // A tapped notice: its tab in front; Home opens the session, the Eingang the item (they take `pending`).
     .onChange(of: router.pending, initial: true) { _, t in
       guard let t else { return }
-      nav.closeMenus()
+      nav.side = false
       nav.settings = false
       nav.tab = t.tab
       if t == .home { router.pending = nil }
@@ -107,7 +112,7 @@ struct RootView: View {
   /// screen, and with it Auflegen, could not show.
   private func call() async {
     guard !live.inCall else { return }
-    nav.closeMenus()
+    nav.side = false
     if live.phase == nil {
       let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
       if let root, root.presentedViewController != nil {
@@ -120,11 +125,13 @@ struct RootView: View {
   }
 
   private var phone: some View {
-    ZStack {
-      tab(0) { HomeView() }
-      tab(1) { EingangView() }
-      tab(2) { BuzzView() }
-      tab(3) { MailView() }
+    SideFrame {
+      ZStack {
+        tab(0) { HomeView() }
+        tab(1) { EingangView() }
+        tab(2) { BuzzView() }
+        tab(3) { MailView() }
+      }
     }
   }
 
@@ -138,8 +145,8 @@ struct RootView: View {
   }
 }
 
-/// "Jeff fragen": Siri, Spotlight, the Action button or a Shortcut open Jeff's main chat with the keyboard up (as the
-/// plus's long press does).
+/// "Jeff fragen": Siri, Spotlight, the Action button or a Shortcut open Jeff's main chat with the keyboard up (as
+/// "Jeffs Chat" in the Seitenleiste does).
 struct AskJeffIntent: AppIntent {
   static let title: LocalizedStringResource = "Jeff fragen"
   static let openAppWhenRun = true

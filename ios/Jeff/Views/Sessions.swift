@@ -480,6 +480,9 @@ struct Composer: View {
   var ghost = false
   /// GPT Live: talk with Jeff (only where the conversation is Jeff's own).
   var live: (() -> Void)? = nil
+  /// The start page's field: one line at rest, on focus or with words the text on top and its buttons below; its plus
+  /// also offers the place, the commands and a voice chat (Views/Start.swift).
+  var start: ComposerStart? = nil
   let send: () -> Void
 
   @State private var picking = false
@@ -506,7 +509,7 @@ struct Composer: View {
   var body: some View {
     parts
       .padProbe("page.composer")
-      .padding(.horizontal, pad ? T.padRowX : T.composerSide).padding(.bottom, T.s2)
+      .padding(.horizontal, pad || start != nil ? T.padRowX : T.composerSide).padding(.bottom, start != nil && !Keyboard.shared.up ? 0 : T.s2)
       .keepsDraft(place, text: $text, files: files)
       .sendKey(place, visible && !busy && !empty, go)
       .onAppear { shown = true; take() }
@@ -522,15 +525,11 @@ struct Composer: View {
       DictationNotices(place: place)
       if !slashRows.isEmpty { SlashMenu(rows: slashRows) { c in text = "/\(c.name) " } }
       if let problem { Text(problem).font(T.meta).foregroundStyle(T.red).padding(.horizontal, T.s15) }
-      if let files, !files.wrappedValue.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: T.gap) {
-            ForEach(files.wrappedValue) { f in Chip(upload: f) { files.wrappedValue.removeAll { $0.id == f.id } } }
-          }
-          .padding(.top, T.s1)
-        }
+      if start == nil { chips }
+      VStack(spacing: 0) {
+        if start != nil { chips.padding(.horizontal, T.s2) }
+        if start != nil { startRow } else { row }
       }
-      row
         .opacity(take == nil ? 1 : 0)
         .allowsHitTesting(take == nil)
         .accessibilityHidden(take != nil)
@@ -538,13 +537,13 @@ struct Composer: View {
           if let take { DictationBar(take: take).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.18), value: take == nil)
-      .padding(T.s1)
-      .frame(minHeight: T.composerHeight)
+      .padding(start != nil ? 0 : T.s1)
+      .frame(minHeight: start != nil ? T.startHeight : T.composerHeight)
       // Solid like Buzz's composer (glass let the list read through behind the words).
       // The shadow is the capsule's alone: on the whole row it also fell from every icon and letter.
-      .background { RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous).fill(T.surface).shadow(color: .black.opacity(0.25), radius: 12, y: 4) }
+      .background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(start != nil ? T.lift : T.surface).shadow(color: .black.opacity(start != nil ? 0.1 : 0.25), radius: start != nil ? 14 : 12, y: 4) }
       .overlay {
-        let edge = RoundedRectangle(cornerRadius: T.composerHeight / 2, style: .continuous)
+        let edge = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if ghost { edge.strokeBorder(T.ink3, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) } else { edge.stroke(T.ink.opacity(0.08), lineWidth: 1) }
       }
     }
@@ -574,6 +573,87 @@ struct Composer: View {
     .fullScreenCover(isPresented: $camera) {
       CameraPicker { raw in if let raw, let u = Upload.image(raw) { add(u) } }.ignoresSafeArea()
     }
+  }
+
+  private var radius: CGFloat { (start != nil ? T.startHeight : T.composerHeight) / 2 }
+
+  @ViewBuilder private var chips: some View {
+    if let files, !files.wrappedValue.isEmpty {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: T.gap) {
+          ForEach(files.wrappedValue) { f in Chip(upload: f) { files.wrappedValue.removeAll { $0.id == f.id } } }
+        }
+        .padding(.top, T.s1)
+      }
+    }
+  }
+
+  /// The same views in both shapes (StartRow places them), so the cursor stays while the field opens.
+  private var startRow: some View {
+    let open = focus.wrappedValue || !empty
+    return StartRow(open: open) {
+      startPlus.layoutValue(key: StartRow.Part.self, value: .plus)
+      if let c = start?.chip {
+        PlaceChip(chip: c).layoutValue(key: StartRow.Part.self, value: .chip)
+      }
+      TextField("", text: Binding(get: { text }, set: { if desk.active(place) == nil { text = $0 } }), prompt: Text(placeholder).foregroundStyle(T.ink2), axis: .vertical)
+        .accessibilityLabel(placeholder)
+        .lineLimit(1...6).focused(focus).font(T.body).tint(T.blue)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .layoutValue(key: StartRow.Part.self, value: .field)
+      micButton.layoutValue(key: StartRow.Part.self, value: .mic)
+      if open { startSend.transition(swap).layoutValue(key: StartRow.Part.self, value: .send) }
+    }
+    .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    .onTapGesture { focus.wrappedValue = true }
+    .animation(still ? nil : .snappy(duration: 0.22), value: open)
+  }
+
+  private var startSend: some View {
+    Button(action: go) {
+      Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.onInk)
+        .frame(width: 40, height: 40).background(T.ink, in: Circle())
+        .frame(width: T.round, height: T.round).contentShape(Circle())
+    }
+    .buttonStyle(ComposerPress())
+    .disabled(busy || empty)
+    .opacity(busy || empty ? 0.3 : 1)
+    .animation(.easeOut(duration: 0.15), value: busy || empty)
+    .accessibilityLabel("Senden")
+  }
+
+  private var startPlus: some View {
+    Menu {
+      Section {
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+          Button { camera = true } label: { Label("Kamera", systemImage: "camera") }
+        }
+        Button { picking = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
+        Button { importing = true } label: { Label("Datei", systemImage: "doc") }
+      }
+      Section {
+        if let s = start, let pick = s.pick {
+          Button(action: pick) {
+            Text("Bereich")
+            Text(s.at)
+            Image(systemName: "sparkles")
+          }
+        }
+        if commands?.isEmpty == false {
+          Button { text = "/"; focus.wrappedValue = true } label: { Label("Befehle", systemImage: "command") }
+        }
+        if let talk = start?.talk {
+          Button(action: talk) { Label("Mit Jeff sprechen", systemImage: "waveform") }.disabled(AudioUse.shared.call)
+        }
+      }
+    } label: {
+      Image(systemName: "plus").font(.system(size: 20, weight: .regular))
+        .frame(width: T.round, height: T.round).foregroundStyle(T.ink).contentShape(Circle())
+    }
+    .menuOrder(.fixed)
+    .accessibilityLabel("Hinzufügen")
+    .accessibilityHint("Dateien, Bereich, Befehle und Sprachmodus")
   }
 
   private var row: some View {
@@ -610,7 +690,7 @@ struct Composer: View {
   private var micButton: some View {
     Button { problem = nil; desk.start(place, cursor: focus.wrappedValue ? FieldCursor.read() : nil) } label: {
       Image(systemName: "mic").font(.system(size: 19, weight: .regular))
-        .frame(width: 40, height: 40)
+        .frame(width: start != nil ? T.round : 40, height: start != nil ? T.round : 40)
         .foregroundStyle(T.ink)
         .contentShape(Circle())
     }
@@ -713,6 +793,73 @@ struct Composer: View {
         .accessibilityLabel("\(upload.name) entfernen")
       }
     }
+  }
+}
+
+/// What the start page's field offers besides words and files.
+struct ComposerStart {
+  struct Chip { let label: String; let area: Area?; let clear: () -> Void }
+  /// Where it goes, for the plus menu ("Automatisch").
+  var at = ""
+  /// Opens "Wohin damit?"; nil while the ghost is on.
+  var pick: (() -> Void)?
+  /// Alex's own pick, shown in the field.
+  var chip: Chip?
+  var talk: (() -> Void)?
+}
+
+private struct PlaceChip: View {
+  let chip: ComposerStart.Chip
+  var body: some View {
+    HStack(spacing: T.gapIcon) {
+      if let a = chip.area { AreaTile(area: a, size: 18) }
+      Text(chip.label).font(T.ui.weight(.medium)).foregroundStyle(T.ink).lineLimit(1)
+      Button(action: chip.clear) {
+        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.ink)
+          .padding(T.s4).contentShape(Rectangle()).padding(-T.s4)
+      }
+      .buttonStyle(.plain).accessibilityLabel("\(chip.label) entfernen")
+    }
+    .padding(.horizontal, T.padCtl).frame(height: 36)
+    .background(T.liftCard, in: Capsule())
+  }
+}
+
+/// The start field's two shapes. At rest: plus, [chip,] text, mic in one line. Open: the text over the whole width, the
+/// buttons in a row below it.
+private struct StartRow: Layout {
+  enum Role { case plus, chip, field, mic, send }
+  struct Part: LayoutValueKey { static let defaultValue = Role.field }
+  let open: Bool
+  private func at(_ s: Subviews, _ r: Role) -> LayoutSubview? { s.first { $0[Part.self] == r } }
+  private static let edge = T.s1, side: CGFloat = 18, top: CGFloat = 14, foot = T.round + T.s1 + T.s05
+
+  /// The chip never takes more than its share, so words still fit beside it.
+  private func chip(_ s: Subviews, _ width: CGFloat) -> CGSize {
+    guard let c = at(s, .chip) else { return .zero }
+    let want = c.sizeThatFits(.unspecified), most = max(80, (width - 2 * (T.round + Self.edge)) * (open ? 0.6 : 0.58))
+    return CGSize(width: min(want.width, most), height: want.height)
+  }
+  private func field(_ s: Subviews, _ width: CGFloat) -> (x: CGFloat, size: CGSize) {
+    let c = open ? .zero : chip(s, width)
+    let x = open ? Self.side : Self.edge + T.round + (c.width > 0 ? c.width + T.s3 : T.s1)
+    let w = max(0, width - x - (open ? Self.side : T.round + Self.edge + T.s1))
+    return (x, CGSize(width: w, height: at(s, .field)?.sizeThatFits(ProposedViewSize(width: w, height: nil)).height ?? 0))
+  }
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 360
+    let h = field(subviews, w).size.height
+    return CGSize(width: w, height: open ? Self.top + h + T.s1 + Self.foot : max(T.startHeight, h + 2 * T.s3))
+  }
+  func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let f = field(subviews, b.width), c = chip(subviews, b.width)
+    let y = open ? b.maxY - Self.foot + T.round / 2 : b.midY
+    let end = b.maxX - Self.edge - T.s05
+    at(subviews, .plus)?.place(at: CGPoint(x: b.minX + Self.edge, y: y), anchor: .leading, proposal: .unspecified)
+    at(subviews, .chip)?.place(at: CGPoint(x: b.minX + Self.edge + T.round, y: y), anchor: .leading, proposal: ProposedViewSize(width: c.width, height: c.height))
+    at(subviews, .field)?.place(at: CGPoint(x: b.minX + f.x, y: open ? b.minY + Self.top : b.midY - f.size.height / 2), anchor: .topLeading, proposal: ProposedViewSize(f.size))
+    at(subviews, .send)?.place(at: CGPoint(x: end, y: y), anchor: .trailing, proposal: .unspecified)
+    at(subviews, .mic)?.place(at: CGPoint(x: open ? end - T.round - T.s05 : end, y: y), anchor: .trailing, proposal: .unspecified)
   }
 }
 

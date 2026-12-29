@@ -87,9 +87,9 @@ struct PadSplit: Equatable {
 /// Where Alex stands in the wide layout.
 @MainActor @Observable final class PadNav {
   enum Tab: Int, CaseIterable, Hashable {
-    case heute, sessions, eingang, kalender, buzz, mail
-    var name: String { ["Heute", "Sessions", "Eingang", "Kalender", "Buzz", "Mail"][rawValue] }
-    var icon: String { ["sun.max", "bubble.left.and.text.bubble.right", "tray", "calendar", "number", "envelope"][rawValue] }
+    case jeff, sessions, eingang, kalender, buzz, mail
+    var name: String { ["Jeff", "Sessions", "Eingang", "Kalender", "Buzz", "Mail"][rawValue] }
+    var icon: String { ["house", "bubble.left.and.text.bubble.right", "tray", "calendar", "number", "envelope"][rawValue] }
   }
   /// What the Sessions tab shows beside its list. `new` counts up, so each "Neue Session" is a fresh page.
   enum Open: Hashable { case new(Int), session(String), jeff(Int), coordinator(String, String), project(String, String) }
@@ -108,7 +108,7 @@ struct PadSplit: Equatable {
   var list = true
   var peek = false
   /// This tab has a list beside its page.
-  var hasList: Bool { tab != .heute && tab != .kalender }
+  var hasList: Bool { tab != .jeff && tab != .kalender }
   /// … and it is folded away.
   var listFolded: Bool { hasList && !(docs[tab]?.file != nil ? peek : list) }
   func toggleList() { if docs[tab]?.file != nil { peek.toggle() } else { list.toggle() } }
@@ -140,22 +140,32 @@ struct PadSplit: Equatable {
 
   /// The session on screen in the wide layout (the Eingang's stands in its own path, Core/EinNav.swift).
   var shown: String? {
-    guard tab == .sessions || tab == .heute, case .session(let id) = open else { return nil }
+    guard tab == .sessions, case .session(let id) = open else { return nil }
     return id
   }
 
   /// The window got narrow: the iPhone's layout takes over where this one stands. `openSession`: the session really in
   /// front (a pushed Unter-Session).
   func toPhone(_ nav: AppNav, _ router: PushRouter, _ store: Store, openSession: String?) {
-    nav.closeMenus()
+    nav.side = false
     nav.calendar = tab == .kalender
     nav.tab = [.eingang: 1, .buzz: 2, .mail: 3][tab] ?? 0
     nav.ein.toPhone(front: tab == .eingang)
-    if tab == .heute { nav.area = nil; nav.go = .overview; return }
+    // The field keeps what Alex picked; without words it writes where the page stands (`follows` set by RootView).
+    let mine = nav.start.isEmpty ? nil : nav.start.place
+    defer { nav.follows = true; nav.start.place = mine ?? nav.home }
+    if tab == .jeff { nav.area = nil; nav.go = .overview; return }
     if let id = tab == .sessions ? openSession ?? shown : shown { router.pending = .session(id); return }
     guard tab == .sessions else { return }
     switch open {
-    case .new: nav.go = .newSession
+    case .new:
+      // The words of the page "Neue Session" go on in the field.
+      let place = nav.area.map { "neu:\($0)/\(nav.project ?? "")" } ?? "jeff:neu"
+      if nav.start.isEmpty, let d = ChatKeep.shared.drafts[place] {
+        nav.start.text = d.text; nav.start.files = d.files
+        ChatKeep.shared.draft(place, "", [])
+      }
+      nav.go = .newSession
     case .jeff: nav.go = .ask
     case .session: nav.go = .overview
     case .coordinator(let a, let p): nav.pick(ProjectPlace(area: a, id: p))
@@ -165,13 +175,17 @@ struct PadSplit: Equatable {
 
   /// The window got wide again. `front`: the place of the composer in front (Composer.place).
   func toPad(_ nav: AppNav, _ store: Store, openSession: String?, front: String?) {
-    nav.closeMenus()
+    nav.side = false
+    nav.follows = false
+    if nav.start.isEmpty { nav.start.place = .auto }
     tab = nav.calendar ? .kalender : [1: .eingang, 2: .buzz, 3: .mail][nav.tab] ?? .sessions
     nav.calendar = false
     nav.go = nil
     guard tab == .sessions else { return }
     if let id = openSession { session(id, store, nav) }
-    else if front?.hasPrefix("neu:") == true { newSession() }
+    // Jeff's chat was open; else the start page (its field keeps the words), or the chosen Bereich beside its list.
+    else if front?.hasPrefix("jeff:") == true { ask() }
+    else if !nav.start.isEmpty || nav.start.pending != nil || nav.area == nil { tab = .jeff }
   }
 }
 

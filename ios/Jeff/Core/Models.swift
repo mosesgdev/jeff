@@ -17,6 +17,8 @@ struct Area: Decodable, Identifiable, Hashable, Sendable {
   /// The logo is an app icon (opaque, square; the server reads it from the file): drawn edge to edge in the
   /// tile's shape, not on the white plate. Optional, so an older server still decodes.
   var logoFull: Bool? = nil
+  /// "Fokuszeit täglich schützen": a side project; "Heute" offers it a free hour (Core/Tag.swift).
+  var focus: Bool? = nil
 }
 
 /// replied = Jeff answered and waits for Alex; waiting = a question or approval; done = Alex closed it.

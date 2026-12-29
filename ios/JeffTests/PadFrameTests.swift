@@ -125,13 +125,13 @@ import XCTest
           case .sessions: pad.show(.session("s1"))
           case .buzz: let c = BuzzView.Pick(community: "c", channel: self.make(BuzzCommunity.Channel.self, ["id": "k", "name": "allgemein", "dm": false])); pad.buzz.show(c, key: "k")
           case .mail: let m = self.make(MailThread.self, ["box": "b", "id": "m", "subject": "Termin", "last_at": 1, "last_from": "Lena Beispiel", "snippet": ""]); pad.mail.show(m, key: m.key)
-          case .heute, .kalender, .eingang: break
+          case .jeff, .kalender, .eingang: break
           }
           pad.tab = t
         } ein: { if t == .eingang { $0.path.append("s1") } }
         let name = "\(way) \(t.name)"
         bars.insert(Int((try bar(s, name) * 2).rounded()))
-        let left = t == .heute || t == .kalender ? nil : try list(s, name)
+        let left = t == .jeff || t == .kalender ? nil : try list(s, name)
         let head = try s.rect("page.head")
         heads.insert(Int((head.midY * 2).rounded()))
         XCTAssertEqual(s.frames.low, 0, "\(name): nie um die Leiste des Systems (64 pt) nach unten gerückt, auch nicht beim Aufbau")

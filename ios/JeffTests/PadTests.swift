@@ -88,7 +88,7 @@ import XCTest
     XCTAssertEqual(pad.open, .session("s2")); XCTAssertEqual(pad.tab, .sessions)
     pad.tab = .kalender; pad.toPhone(nav, router, store, openSession: nil)
     XCTAssertTrue(nav.calendar)
-    pad.tab = .heute; pad.toPad(nav, store, openSession: nil, front: nil)
+    pad.tab = .jeff; pad.toPad(nav, store, openSession: nil, front: nil)
     XCTAssertEqual(pad.tab, .kalender); XCTAssertFalse(nav.calendar)
     pad.tab = .mail; pad.toPhone(nav, router, store, openSession: nil)
     XCTAssertEqual(nav.tab, 3)

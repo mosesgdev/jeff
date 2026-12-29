@@ -55,7 +55,7 @@ struct MailView: View {
             SeeAllRow(title: "Ältere laden") { Task { await load(append: true) } }
           }
         }
-        .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
+        .padding(.horizontal, T.pad).padding(.bottom, T.s6)
         .readingWidth(0)
       }
       .modifier(MailFrame(embedded: embedded, folder: folder.label))
@@ -390,7 +390,7 @@ private struct MailFrame: ViewModifier {
   func body(content: Content) -> some View {
     if embedded, pad {
       content.overviewHead { PadHeadRow(column: true) {} title: { PadHead(title: "Mail", sub: Text(folder)) } trail: {}.background { HeadGround() } }.buzzPage()
-    } else if embedded { content.overviewHead { RootHeader(back: { dismiss() }, title: "Mail", sub: Text(folder), root: false) { EmptyView() } }.buzzPage() }
+    } else if embedded { content.overviewHead { RootHeader(back: { dismiss() }, title: "Mail", sub: Text(folder)) }.buzzPage() }
     else { content.rootFrame { RootHeader(title: "Mail", sub: Text(folder)) } }
   }
 }

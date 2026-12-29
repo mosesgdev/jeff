@@ -61,9 +61,9 @@ import XCTest
     // The window gets narrow: the same place on the phone's stack.
     pad.toPhone(nav, PushRouter.shared, st, openSession: nil)
     XCTAssertEqual(nav.go, .project(ProjectPlace(area: "jeff", id: "fein", page: true)))
-    nav.menu = true; nav.tab = 2
+    nav.side = true; nav.tab = 2
     nav.pick(ProjectPlace(area: "shop", id: "kasse"))
-    XCTAssertEqual(nav.area, "shop"); XCTAssertEqual(nav.tab, 0); XCTAssertFalse(nav.menu)
+    XCTAssertEqual(nav.area, "shop"); XCTAssertEqual(nav.tab, 0); XCTAssertFalse(nav.side)
     XCTAssertEqual(nav.go, .project(ProjectPlace(area: "shop", id: "kasse")))
     XCTAssertEqual(["jeff", "shop", "leer"].map { st.coordinated($0).map(\.id) }, [["uhr"], ["kasse"], []], "Bereich ohne Projekte: keine Zeile")
   }
@@ -178,7 +178,7 @@ import XCTest
       }
       try await show(on(UnterSheet(parentId: "s1", open: { _ in })), "iphone-blatt-\(t)", dark: dark).isHidden = true
       try await show(on(UnterSheet(parentId: "s1", open: { _ in }, onlyArtifacts: true)), "iphone-artefakte-\(t)", dark: dark).isHidden = true
-      try await show(on(ZStack(alignment: .bottomLeading) { T.ground.ignoresSafeArea(); AreaMenu().padding() }), "iphone-menue-\(t)", dark: dark).isHidden = true
+      try await show(on(SideMenu()), "iphone-leiste-\(t)", dark: dark).isHidden = true
     }
   }
 

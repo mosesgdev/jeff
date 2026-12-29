@@ -32,6 +32,13 @@ enum T {
   static let stage = surface
   static let raise = surface
   static let field = chip
+  /// What lies over the page: Jeff's field on the start page and its sheets (Alex, 29 Dec).
+  static let lift = Color.dyn("#ffffff", "#1c1c1e")
+  /// A group or chip on `lift`.
+  static let liftCard = Color.dyn("#f2f2f7", "#2c2c2e")
+  /// A quiet button with a hairline, on a card (`out`) and on a card of a sheet (`outLift`).
+  static let out = Color.dyn("#ffffff", "#2c2c2e")
+  static let outLift = Color.dyn("#ffffff", "#3a3a3c")
   /// The chosen row of a list beside its page (iPad).
   static let pick = ink.opacity(0.1)
   static let ink = Color.dyn("#000000", "#ffffff")
@@ -145,15 +152,20 @@ enum T {
   /// A 40 pt round control plus 4 all round: radius 24 = 20 + 4.
   static let composerHeight: CGFloat = 48
   static let composerSide: CGFloat = 36
+  /// Jeff's field on the start page at rest, and the radii of what belongs to it: the field (half its height), the one
+  /// card, a quiet button in it.
+  static let startHeight: CGFloat = 56
+  static let startCard: CGFloat = 24
+  static let outRadius: CGFloat = 16
+  /// A row of the start page ("Heute", "Sessions").
+  static let startRow: CGFloat = 55
+  /// The column of a promise's circle in the sheet "Heute"; the line between two promises starts after it.
+  static let checkCol: CGFloat = 44
   /// Steuern (Eingang card): the inline field's capsule and Alex's face beside it.
   static let steerHeight: CGFloat = 42
   static let steerAvatar: CGFloat = 28
 
   // Room, not a step of the scale (DESIGN.md "Spacing": the iPhone's measures that stay).
-  /// Under an overview's list: the floating tab capsule and the plus stand over it.
-  static let barRoom: CGFloat = 120
-  /// The same under the cards of Eingang and Mail.
-  static let barRoomCards: CGFloat = 100
   /// Beside a chat's title without an avatar: margin, round button, a gap (16 + 44 + 12).
   static let headRoom: CGFloat = 72
   /// The side a message bubble keeps free, so it reads as his or hers.

@@ -30,7 +30,7 @@ struct EingangView: View {
               }
             }
             .animation(.snappy(duration: 0.25), value: store.eingang.map(\.id))
-            .padding(.horizontal, T.pad).padding(.bottom, T.barRoomCards)
+            .padding(.horizontal, T.pad).padding(.bottom, T.s6)
           }
           // Dragging the list puts the keyboard away; an open steer field then closes and keeps its text.
           .scrollDismissesKeyboard(.interactively)

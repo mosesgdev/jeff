@@ -1,5 +1,5 @@
-// Navigation (DESIGN.md §12): the Bereich button in the capsule, the plus and its "Neu" menu, where a new session
-// and a new voice chat start, and that Jeff's main chat stays remembered through all of it.
+// Navigation (DESIGN.md §12): the three symbols at the foot, the Seitenleiste, where a new session and a new voice chat
+// start now that the second plus is gone, and that Jeff's main chat stays remembered through all of it.
 import XCTest
 @testable import Jeff
 
@@ -15,76 +15,63 @@ final class NavTests: XCTestCase {
     return try! JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: j))
   }
 
-  // MARK: Bereich button
+  // MARK: Foot and Seitenleiste
 
-  func testAreaButtonOnTheOverviewOpensAndClosesTheMenu() {
-    let nav = AppNav()
-    nav.tapArea()
-    XCTAssertTrue(nav.menu)
-    XCTAssertEqual(nav.tab, 0)
-    nav.tapArea()
-    XCTAssertFalse(nav.menu)
-  }
-
-  func testAreaButtonFromAnotherTabFirstLeadsBackToTheOverview() {
+  func testJeffLeadsBackToWhereHeStoodThenToTheStartPage() {
     for tab in 1...3 {
       let nav = AppNav()
       nav.area = "immo"
       nav.tapTab(tab)
-      nav.tapArea()
+      XCTAssertEqual(nav.tab, tab)
+      nav.tapTab(0)
       XCTAssertEqual(nav.tab, 0, "tab \(tab)")
-      XCTAssertFalse(nav.menu, "the first tap only leads back (tab \(tab))")
+      XCTAssertEqual(nav.area, "immo", "the first tap only leads back (tab \(tab))")
+      nav.tapTab(0)
+      XCTAssertNil(nav.area, "the next one shows the start page")
       XCTAssertEqual(nav.go, .overview)
-      XCTAssertEqual(nav.area, "immo", "the chosen Bereich stays")
-      nav.go = nil
-      nav.tapArea()
-      XCTAssertTrue(nav.menu, "the next tap opens the menu (tab \(tab))")
     }
   }
 
-  func testPickingABereichShowsItsOverview() {
-    let nav = AppNav()
-    nav.tapTab(2)
-    nav.tapArea(); nav.tapArea()
-    nav.pick("jeff")
-    XCTAssertEqual(nav.area, "jeff")
-    XCTAssertEqual(nav.tab, 0)
-    XCTAssertFalse(nav.menu)
-  }
-
-  func testNeverBothMenus() {
-    let nav = AppNav()
-    nav.tapArea()
-    nav.tapPlus()
-    XCTAssertTrue(nav.plusMenu)
-    XCTAssertFalse(nav.menu, "the plus closes the Bereich menu")
-    nav.tapArea()
-    XCTAssertTrue(nav.menu)
-    XCTAssertFalse(nav.plusMenu, "the Bereich button closes the plus menu")
-    nav.tapPlus(); nav.tapPlus()
-    XCTAssertFalse(nav.plusMenu, "a second tap on the × closes it")
-    XCTAssertFalse(nav.menu)
-    nav.tapPlus(); nav.tapTab(3)
-    XCTAssertFalse(nav.plusMenu, "a tab closes it")
-  }
-
-  func testLongPressAsksJeffFromEveryTab() {
-    for tab in 0...3 {
+  func testEveryWayOutOfTheSeitenleisteClosesIt() {
+    let p = ProjectPlace(area: "jeff", id: "uhr")
+    let ways: [(String, (AppNav) -> Void, Int, AppNav.Go?)] = [
+      ("Mail", { $0.tapTab(3) }, 3, nil), ("Bereich", { $0.pick("jeff") }, 0, .overview), ("Koordinator", { $0.pick(p) }, 0, .project(p)),
+      ("Session", { $0.open("s1") }, 0, .session("s1")), ("Ohne Bereich", { $0.loose() }, 0, .loose),
+      ("Jeffs Chat", { $0.ask() }, 0, .ask), ("Neue Session", { $0.newSession() }, 0, .newSession),
+    ]
+    for (name, go, tab, want) in ways {
       let nav = AppNav()
-      nav.tapTab(tab)
-      nav.tapPlus()
-      nav.ask()
-      XCTAssertEqual(nav.tab, 0)
-      XCTAssertEqual(nav.go, .ask)
-      XCTAssertFalse(nav.plusMenu)
+      nav.tapTab(2); nav.side = true
+      go(nav)
+      XCTAssertFalse(nav.side, name); XCTAssertEqual(nav.tab, tab, name); XCTAssertEqual(nav.go, want, name)
     }
+  }
+
+  // MARK: The field's place
+
+  func testTheFieldWritesWhereThePageStands() {
+    let nav = AppNav()
+    XCTAssertEqual(nav.start.place, .auto)
+    nav.pick("jeff"); XCTAssertEqual(nav.start.place, .area("jeff", nil))
+    nav.project = "uhr"; XCTAssertEqual(nav.start.place, .area("jeff", "uhr"))
+    nav.project = nil; XCTAssertEqual(nav.start.place, .area("jeff", nil))
+    nav.pick(nil); XCTAssertEqual(nav.start.place, .auto)
+    nav.follows = false
+    nav.area = "jeff"; XCTAssertEqual(nav.start.place, .auto, "a wide iPad's list does not move the field")
+  }
+
+  func testAGhostIsOffOnABereichsPage() {
+    let nav = AppNav()
+    nav.start.ghost = true
+    nav.pick("jeff")
+    XCTAssertFalse(nav.start.ghost, "a Bereich's page has no ghost: what is written there belongs there")
   }
 
   // MARK: Where new things start
 
   func testTargetFollowsTheChosenBereichAndProject() {
     let nav = AppNav()
-    XCTAssertEqual(nav.target(known: known), NewTarget(area: nil, project: nil), "Alle: Jeff without a Bereich")
+    XCTAssertEqual(nav.target(known: known), NewTarget(area: nil, project: nil), "the start page: Jeff without a Bereich")
     nav.area = "jeff"
     XCTAssertEqual(nav.target(known: known), NewTarget(area: "jeff", project: nil))
     nav.project = "watch"
@@ -92,18 +79,17 @@ final class NavTests: XCTestCase {
     nav.tapTab(1)
     XCTAssertEqual(nav.target(known: known), NewTarget(area: "jeff", project: "watch"), "from the Eingang: the last chosen place")
     nav.area = "gone"
-    XCTAssertEqual(nav.target(known: known), NewTarget(area: nil, project: nil), "a Bereich the config lost counts as Alle")
+    XCTAssertEqual(nav.target(known: known), NewTarget(area: nil, project: nil), "a Bereich the config lost counts as none")
     nav.area = "immo"
     XCTAssertNil(nav.project, "another Bereich drops the project")
   }
 
   func testNewSessionGoesHome() {
     let nav = AppNav()
-    nav.tapTab(2); nav.tapPlus()
+    nav.tapTab(2)
     nav.newSession()
     XCTAssertEqual(nav.tab, 0)
     XCTAssertEqual(nav.go, .newSession)
-    XCTAssertFalse(nav.plusMenu)
   }
 
   func testVoiceStartBody() {

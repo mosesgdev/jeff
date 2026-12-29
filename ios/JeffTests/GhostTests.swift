@@ -76,11 +76,26 @@ import XCTest
     XCTAssertNil(GhostCarry.take("s1"))
   }
 
+  private var startPage: AnyView { UIDevice.current.userInterfaceIdiom == .pad ? AnyView(PadStart().environment(PadNav())) : AnyView(StartPage()) }
+
+  /// The start page's field: a Wegwerf-Chat has no Bereich and is never sorted; the next one is ordinary again.
+  func testTheStartFieldsGhost() async throws {
+    srv.say("/sessions/start", raw(["state": "running"]))
+    let d = StartDraft()
+    d.place = .area("app", nil); d.ghost = true; d.text = "Was heißt Umlaufbeschluss?"
+    XCTAssertEqual(d.target(store), NewTarget(area: nil, project: nil))
+    let s = await d.send(store)
+    XCTAssertEqual(s?.id, "s1")
+    let b = try XCTUnwrap(srv.sent("/sessions/start").first)
+    XCTAssertEqual(b["ghost"] as? Bool, true); XCTAssertNil(b["project"]); XCTAssertTrue(b["area"] is NSNull)
+    XCTAssertFalse(d.ghost); XCTAssertTrue(d.isEmpty)
+  }
+
   /// The real screens: the ghost on and off by its own button, the words stay in the same field.
   func testSwitchingKeepsTheWords() async throws {
     try tree(true); defer { try? tree(false) }
-    for view in [AnyView(JeffChatView(fresh: true)), AnyView(NewSessionView(areaId: "app", focus: false) { _ in })] {
-      for p in ["jeff:neu", "neu:app/", "s1"] { ChatKeep.shared.draft(p, "", []) }
+    for view in [AnyView(JeffChatView(fresh: true)), AnyView(NewSessionView(areaId: "app", focus: false) { _ in }), startPage] {
+      for p in ["jeff:neu", "neu:app/", "s1", StartDraft.key] { ChatKeep.shared.draft(p, "", []) }
       let w = try window(view)
       defer { w.isHidden = true }
       try await Task.sleep(for: .milliseconds(700))
