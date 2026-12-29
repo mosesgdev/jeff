@@ -6,15 +6,37 @@
 //           "Jeff anrufen" (lib/phone.ts), while a call runs it hangs up
 //   right:  the modules as icons, the side column switch, the avatar
 // The Bereich dropdown shows, per Bereich, what waits there (blue count) or runs (ring), as Version 3's list does.
+// Under a Bereich stand its coordinators (Alex, 29 Dec), one quiet line each: one click to any of them.
 // From 900 to 1100px (Alex, 23 Dec: at 955px the side column switch lay outside the window) the five modules fold into
 // one menu button ("Module", its icon the open module's), the search keeps only its icon and words as room allows and
 // the Bereich's name gives way first; the side column switch, focus and the avatar always stay. From 1101px unchanged.
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type CSSProperties } from "react";
+import { coordinated } from "../lib/coordinator.ts";
+import { projectColor } from "../lib/projectColor.ts";
+import type { Project } from "../lib/projects.ts";
 import { inCall, stopLive, useLive } from "../lib/gptlive.ts";
 import { openLauncher, useLauncher } from "../lib/launcher.ts";
 import type { AreaLook } from "./areas.ts";
 import type { View } from "./nav.ts";
 import { Face, Icon, JeffAvatar, Kbd, Menu, MenuItem, ME_PICTURE, Spinner, Swatch, cx, useDismiss, useMedia, type IconName, type JeffMode } from "./ui.tsx";
+
+/** A button that opens a menu does so on the press, not on the release (Alex, 29 Dec: "Bereich wählen" opened only when
+ *  he hit a certain spot). A click needs both on the same element: the button shrank under the pointer, and while a
+ *  session runs the counts beside it move it, so a press near its edge was released next to it and nothing happened.
+ *  The click after a press is that press; one without it (keyboard, VoiceOver) opens the menu itself. */
+export function menuPress(toggle: () => void, pressed: { current: boolean }) {
+  return {
+    onPointerDown: (e: { button: number }) => {
+      if (e.button !== 0) return;
+      pressed.current = true;
+      toggle();
+    },
+    onClick: (e: { detail: number }) => {
+      if (e.detail === 0 || !pressed.current) toggle();
+      pressed.current = false;
+    },
+  };
+}
 
 /** The modules in the navbar's right island, in this order. */
 const MODULES: [View, IconName, string][] = [
@@ -35,7 +57,7 @@ function Sum({ s }: { s?: AreaSum }) {
   return null;
 }
 
-export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus, mockLights }: { /** Elyx: paint the traffic lights (the Mac app has real ones). */ mockLights?: boolean; view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; /** "Jeff anrufen" (lib/phone.ts). */ onCall?: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
+export function TopBar({ projectsOf, curProject, onProject, view, go, onAsk, onCall, areas, curArea, sums, need, jeffMode, user, agent, side, onSide, focus, onFocus, mockLights }: { /** the projects per Bereich: those with their coordinator on stand under it in the menu */ projectsOf?: (area: string) => Project[] | null; curProject?: string | null; onProject?: (area: string, project: string) => void; /** Elyx: paint the traffic lights (the Mac app has real ones). */ mockLights?: boolean; view: string; go: (v: View) => void; /** ⌘J: Jeff's page, the cursor in its text field. */ onAsk: () => void; /** "Jeff anrufen" (lib/phone.ts). */ onCall?: () => void; areas: AreaLook[]; curArea: string | null; sums: Record<string, AreaSum>; need: number; jeffMode: JeffMode; user: string; agent: string; side: boolean; onSide: () => void; focus?: boolean; onFocus?: () => void }) {
   const mac = document.body.classList.contains("shell-mac");
   const launcher = useLauncher();
   const calling = inCall(useLive());
@@ -47,8 +69,11 @@ export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, je
   const [modOpen, setModOpen] = useState(false);
   const modBox = useRef<HTMLDivElement>(null);
   useDismiss(modOpen, () => setModOpen(false), modBox);
+  const areaPress = menuPress(() => setOpen(!open), useRef(false));
+  const modPress = menuPress(() => setModOpen(!modOpen), useRef(false));
   const curMod = MODULES.find(([k]) => k === view);
   const cur = areas.find((a) => a.id === curArea);
+  const coords = (a: string) => (onProject ? coordinated(projectsOf?.(a)) : []);
   // What waits elsewhere: the switch carries it, so nothing is missed while another Bereich is open.
   const elsewhere = areas.filter((a) => a.id !== curArea).reduce((n, a) => n + (sums[a.id]?.need ?? 0), 0);
   const mod = (k: View, icon: IconName, label: string) => (
@@ -84,7 +109,7 @@ export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, je
           {need > 0 && <span className="tb-count">{need}</span>}
         </button>
         <div ref={box} className="tb-area">
-          <button type="button" className={cx("tb-b tb-sel", open && "on")} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
+          <button type="button" className={cx("tb-b tb-sel", open && "on")} {...areaPress} aria-haspopup="menu" aria-expanded={open}>
             {cur ? <Swatch color={cur.color} logo={cur.logo} logoFull={cur.logoFull} size={18} /> : <Icon name="grid" size={16} />}
             <span className="tb-an">{cur?.name ?? "Bereich wählen"}</span>
             {elsewhere > 0 && <span className="tb-sum w" aria-label={`${elsewhere} warten in anderen Bereichen`}>{elsewhere}</span>}
@@ -93,12 +118,24 @@ export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, je
           {open && (
             <Menu className="tb-menu" label="Bereiche">
               {areas.map((a) => (
-                <MenuItem key={a.id} className={cx("tb-mi", a.id === curArea && "on")} onClick={() => (setOpen(false), go(`bereich:${a.id}` as View))}>
-                  <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={18} />
+                <Fragment key={a.id}>
+                <MenuItem className={cx("tb-mi", a.id === curArea && "on")} onClick={() => (setOpen(false), go(`bereich:${a.id}` as View))}>
+                  <Swatch color={a.color} logo={a.logo} logoFull={a.logoFull} size={20} />
                   <span className="tb-an">{a.name}</span>
                   <Sum s={sums[a.id]} />
-                  {a.id === curArea && <Icon name="check" size={13} />}
+                  {a.id === curArea && !coords(a.id).some((p) => p.id === curProject) && <Icon name="check" size={13} />}
                 </MenuItem>
+                {coords(a.id).map((p) => {
+                  const here = a.id === curArea && p.id === curProject;
+                  return (
+                    <MenuItem key={p.id} className={cx("tb-mi tb-co", here && "on")} aria-label={`Koordinator ${p.name}, ${a.name}`} aria-current={here ? "page" : undefined} onClick={() => (setOpen(false), onProject?.(a.id, p.id))}>
+                      <span className="st-pi" style={{ "--p": projectColor(p.id) } as CSSProperties} aria-hidden>{p.name.trim().charAt(0).toUpperCase()}</span>
+                      <span className="tb-an">{p.name}</span>
+                      {here && <Icon name="check" size={13} />}
+                    </MenuItem>
+                  );
+                })}
+                </Fragment>
               ))}
             </Menu>
           )}
@@ -125,7 +162,7 @@ export function TopBar({ view, go, onAsk, onCall, areas, curArea, sums, need, je
       <div className="tb-isl tb-r">
         {narrow ? (
           <div ref={modBox} className="tb-mods">
-            <button type="button" className={cx("tb-ib", (curMod || modOpen) && "on")} onClick={() => setModOpen(!modOpen)} aria-haspopup="menu" aria-expanded={modOpen} aria-label={curMod ? `Module: ${curMod[2]}` : "Module"} data-tip="Buzz, Mail, WhatsApp, Kalender, Browser">
+            <button type="button" className={cx("tb-ib", (curMod || modOpen) && "on")} {...modPress} aria-haspopup="menu" aria-expanded={modOpen} aria-label={curMod ? `Module: ${curMod[2]}` : "Module"} data-tip="Buzz, Mail, WhatsApp, Kalender, Browser">
               <Icon name={curMod ? curMod[1] : "grid"} size={17} />
             </button>
             {modOpen && (

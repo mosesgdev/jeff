@@ -41,6 +41,7 @@ struct PadRoot: View {
       case .overview: break
       case .newSession: pad.newSession()
       case .ask: pad.ask()
+      case .project(let p): pad.show(p.page ? .project(p.area, p.id) : .coordinator(p.area, p.id))
       }
     }
     // No answer for this long counts as "not reachable" (a request itself waits 20 s).
@@ -182,6 +183,8 @@ extension View {
       .navigationDestination(for: MailThread.self) { PadDest(value: $0).id($0.key) }
       .navigationDestination(for: BuzzView.Pick.self) { PadDest(value: $0) }
       .navigationDestination(for: BuzzView.ThreadPick.self) { PadDest(value: $0) }
+      // A project's page beside the list (Bereich.swift) opens its meetings.
+      .navigationDestination(for: MeetingRow.self) { MeetingView(meeting: $0) }
   }
   /// A page beside a list: with the document pane, without the system's bar.
   func padPage() -> some View { modifier(PadPage()) }

@@ -268,9 +268,16 @@ from 900px, whatever the other pages' column switch says (Alex, 23 Dec). A page 
 its beginning as six plain lines at most (headings only with text under them, no legend of markers), in the card and
 in a session's start context. "Session direkt starten" (the "…") shows the project's plain list with the start composer. The coordinator
 is never a row of its own and never "läuft" just because its sessions work; the Bereich's project row says
-"Koordinator" quietly. A project's own view offers it in one quiet line once three sessions or more are in it.
+"Koordinator" quietly. **One click there and back (Alex, 29 Dec):** the project's name in the session list, the project
+in a session's head and the coordinators in "Bereich wählen" (under their Bereich, all Bereiche) open the conversation;
+a project without a coordinator opens its page. Coming from a session, the head, Esc and Zurück lead back to it. The
+address says it: `bereich:<area>/<project>|koordinator` keeps the Bereich's list beside it. A project's own view offers it in one quiet line once three sessions or more are in it.
 "Automatisch" stays as it is: it starts a normal session in the project. iPhone: Einstellungen, the conversation and
-the two tabs as their own views.
+the two tabs as their own views; a tap on a coordinated project opens the conversation, its head pill the project's page.
+
+**Artefakte einer Session (Alex, 29 Dec).** Beside a session a tab "Artefakte, N" lists what exactly this session
+published, newest first (`GET /api/projects/artifacts/session?id=`), also without a project or a Bereich; without
+artifacts there is no tab. iPhone and iPad: the Unter-Sessions button's sheet has both; with artifacts only it shows them.
 
 **Bereich automatisch (Alex, 29 Dec).** On Jeff's page (web, and iPhone and iPad without a Bereich) Alex just types.
 The session starts at once; Jeff sorts it afterwards (`server/projects/triage.ts`, `triageLater` in

@@ -87,8 +87,17 @@ async function inTurns(list: SessionRecord[], limit: number, timeout: number) {
 }
 
 export async function projectArtifacts(area: string, project: string, o: { timeout?: number } = {}): Promise<ProjectArtifact[]> {
-  const ss = sessionsOf(sessionList(), area, project);
-  await inTurns(ss, 4, o.timeout ?? 8000);
+  return collect(sessionsOf(sessionList(), area, project), o.timeout);
+}
+
+/** One session's own artifacts (Alex, 29 Dec: the tab beside a session): not its Unter-Sessions', and the same for a
+ *  session without a project or Bereich. */
+export async function sessionArtifacts(id: string, o: { timeout?: number } = {}): Promise<ProjectArtifact[]> {
+  return collect(sessionList().filter((s) => s.id === id), o.timeout);
+}
+
+async function collect(ss: SessionRecord[], timeout = 8000): Promise<ProjectArtifact[]> {
+  await inTurns(ss, 4, timeout);
   const by = new Map<string, ProjectArtifact>();
   for (const s of ss) {
     const k = kept.value.bySession[s.id];
@@ -111,4 +120,5 @@ export async function projectArtifacts(area: string, project: string, o: { timeo
 
 export function artifactRoutes() {
   route("GET", "/api/projects/artifacts", async (req) => ({ artifacts: await projectArtifacts(need(req.query.get("area"), "area"), need(req.query.get("project"), "project")) }));
+  route("GET", "/api/projects/artifacts/session", async (req) => ({ artifacts: await sessionArtifacts(need(req.query.get("id"), "id")) }));
 }

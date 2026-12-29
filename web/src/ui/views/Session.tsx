@@ -41,7 +41,9 @@ import { useBarFit } from "../Bar.tsx";
 import { HEAD_FIT } from "./headFit.ts";
 import { ListButton } from "../Split.tsx";
 import { dragProps, dropAs, dropRef, fileRefOf, heldRef, hostOfSrc, hovering, linkDrag, readRef, type DragRef } from "../../lib/drag.ts";
-import { useProjects } from "../../lib/projects.ts";
+import { useProjects, useSessionArtifacts } from "../../lib/projects.ts";
+import { ArtifactList } from "./Artifacts.tsx";
+import { activeOf } from "../../lib/sessionOrder.ts";
 import { parseReport } from "../../lib/reports.ts";
 
 const WRITES = /^(write_file|create_file|patch|edit_file|str_replace|apply_patch|file_write|write)$/;
@@ -249,7 +251,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
 /** The way back sits left in the header, always (DESIGN.md, "Navigation"). `onClose`: the session sits in a
  *  thread pane (beside its Bereich, in Buzz), so going back closes it and shows `backTo` (default: its Bereich).
  *  Without `onClose` (the session alone on the stage) it goes to its Bereich, else to the Eingang (`onOrigin`). */
-export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, btw, coord }: { id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode; /** A project's coordinator (Coordinator.tsx): the project's head instead of the session's, its own composer line. */ coord?: { head: (note: ReactNode) => ReactNode; placeholder: string } }) {
+export function SessionView({ id, known, all, areas, menuAreas, agent, origin, onArea, onOrigin, onClose, backTo, onBuzz, onJump, onSession, onProject, btw, coord }: { /** the head's project: to its coordinator, without one to its page */ onProject?: (area: string, project: string) => void; id: string; known?: Session; all?: Session[]; areas: AreaLook[]; menuAreas?: AreaLook[]; agent: string; origin?: Item; onArea: (id: string) => void; onOrigin: () => void; onClose?: () => void; backTo?: { name: string; color?: string; logo?: string | null; logoFull?: boolean }; onBuzz?: (s: Session) => void; onJump?: (j: Jump) => void; onSession?: (id: string) => void; btw?: BtwMode; /** A project's coordinator (Coordinator.tsx): the project's head instead of the session's, its own composer line. */ coord?: { head: (note: ReactNode) => ReactNode; placeholder: string } }) {
   const ctx = useContextMenu();
   const s = known ?? null;
   const hermes = s?.harness === "hermes";
@@ -266,6 +268,10 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const panes = usePanes(id);
   const kids = useMemo(() => (btw ? [] : kidsOf(id, all ?? [])), [btw, id, all]);
   const kidsBusy = busyOf(kids);
+  // Its own artifacts (Alex, 29 Dec): asked when it opens and again when a turn has ended, not on every step of one.
+  const artStamp = useRef(0);
+  if (s && s.state !== "running") artStamp.current = activeOf(s);
+  const arts = useSessionArtifacts(btw ? null : id, artStamp.current);
   // A link clicked while the Browser is not in front waits there (Alex, 21 Dec: nothing opens by itself); this hint
   // says where, and opens it on a click.
   const [linkHint, setLinkHint] = useState(false);
@@ -684,18 +690,23 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
   );
 
-  // The head's project (only while "Automatisch" chose it) and its overflow menu.
-  const autoProject = s?.projectAuto && s.project ? (projects?.projects.find((p) => p.id === s.project)?.name ?? s.project) : null;
+  // The head's project: a click goes to its coordinator (without one to its page), the small arrow beside it changes the
+  // assignment (Alex, 29 Dec). "automatisch" while Jeff chose it (server/projects/auto.ts). And the overflow menu.
   // Jeff chose the Bereich too (server/projects/triage.ts): the same button says both, its menu changes both.
   const autoArea = s?.areaAuto && s.area ? areas.find((a) => a.id === s.area) : undefined;
-  const autoPlace = [autoArea?.name, autoProject].filter(Boolean).join(" · ");
+  const proj = s?.project ? projects?.projects.find((p) => p.id === s.project) : undefined;
+  const projName = s?.project && s.area ? (proj?.name ?? s.project.replace(/[-_]+/g, " ")) : null;
+  const placeName = [autoArea?.name, projName].filter(Boolean).join(" · ");
+  const placedAuto = !!autoArea || !!s?.projectAuto;
+  const toProject = onProject && s?.project && s.area ? () => onProject(s.area!, s.project!) : null;
+  const toWord = `${proj?.coordinator && !proj.closed ? "Koordinator" : "Projekt"} ${projName} öffnen`;
   const projectItems = () => (s ? [...(autoArea ? areaItems(s, areas) : []), ...sessionProjectItems(s, { projects: projects?.projects, canAdd: !!projects?.vault })] : []);
   const count = (n: number, one: string, many: string) => (n ? [n === 1 ? one : `${n} ${many}`] : []);
-  const moreNames = [...count(linkHint ? 1 : 0, "Link im Browser", ""), ...count(servers.length, "Server läuft", "Server laufen"), ...count(waiters.length, "Wächter wartet", "Wächter warten"), ...(autoArea ? [autoPlace] : autoProject ? [`Projekt ${autoProject}`] : [])];
+  const moreNames = [...count(linkHint ? 1 : 0, "Link im Browser", ""), ...count(servers.length, "Server läuft", "Server laufen"), ...count(waiters.length, "Wächter wartet", "Wächter warten"), ...(autoArea ? [placeName] : projName ? [`Projekt ${projName}`] : [])];
   const moreItems = (): CtxItem[] => [
     ...(linkHint ? [{ label: "Link im Browser zeigen", icon: "web" as const, kbd: SECTION_KEYS.browser, run: () => panes.open("browser") }] : []),
     ...(s && servers.length + waiters.length ? [{ heading: "Läuft im Hintergrund" }, ...servers.map((w) => ({ label: `Server ${serverWhat(w)} stoppen`, icon: "stop" as const, run: () => void stopServer(s.id, w) })), ...waiters.map((w) => ({ label: waiters.length > 1 ? `Wächter stoppen · ${w.label}` : "Wächter stoppen", icon: "stop" as const, run: () => void stopWaiter(s.id, w) }))] : []),
-    ...(autoPlace ? [{ sep: true as const }, ...projectItems()] : []),
+    ...(placeName ? [{ sep: true as const }, ...(toProject ? [{ label: toWord, icon: "folder" as const, run: toProject }] : []), ...projectItems()] : []),
   ];
 
   // A link waits in the Browser section (nothing opened by itself): one click shows it. In the session's own head and in
@@ -741,14 +752,19 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             forms stand here, the head's "short" step picks one (views.css); so it is with the servers and watchers. */}
         {s && !narrow && <State s={{ ...s, state: phase }} />}
         {s && <State s={{ ...s, state: phase }} compact />}
-        {/* "Automatisch" chose the project (server/projects/auto.ts): its name, quietly marked, until Alex changes it;
-            a click opens the same project choice as the session's menu. */}
-        {s && autoPlace && (
-          <button type="button" className="rd-pauto" onClick={(e) => ctx.showAt(e.currentTarget, projectItems(), true)} aria-label={`${autoArea ? "" : "Projekt "}${autoPlace}, automatisch zugeordnet. Ändern`} data-tip={`${autoPlace} · automatisch zugeordnet · ändern`}>
-            <Icon name={autoArea ? "spark" : "folder"} size={12} />
-            <span className="rd-tr">{autoPlace}</span>
-            <span className="rd-pauto-w">automatisch</span>
-          </button>
+        {/* The project: its name leads to the coordinator, the arrow opens the same choice as the session's menu.
+            "Automatisch" chose it: quietly marked until Alex changes it. */}
+        {s && placeName && (
+          <span className="rd-pauto">
+            <button type="button" className="rd-pauto-b" onClick={(e) => (toProject ? toProject() : ctx.showAt(e.currentTarget, projectItems(), true))} aria-label={`${toProject ? toWord : autoArea ? placeName : `Projekt ${projName}`}${placedAuto ? ", automatisch zugeordnet" : ""}`} data-tip={toProject ? toWord : placeName}>
+              <Icon name={autoArea ? "spark" : "folder"} size={12} />
+              <span className="rd-tr">{placeName}</span>
+              {placedAuto && <span className="rd-pauto-w">automatisch</span>}
+            </button>
+            <button type="button" className="rd-pauto-c" onClick={(e) => ctx.showAt(e.currentTarget, projectItems(), true)} aria-haspopup="menu" aria-label={`${autoArea ? "Zuordnung" : "Projekt"} ändern, jetzt ${placeName}`} data-tip={`${placedAuto ? "Automatisch zugeordnet · " : ""}${autoArea ? "Zuordnung" : "Projekt"} ändern`}>
+              <Icon name="down" size={12} />
+            </button>
+          </span>
         )}
         <span className="rd-bar-sp" />
         {/* The tools on the right never shrink nor wrap: servers (narrow: one pill, its stop in a menu), panes, "···".
@@ -1009,6 +1025,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
             onHide={panes.hide}
             onClose={panes.close}
             unter={{ count: kids.length, busy: kidsBusy, body: <UnterSessions kids={kids} onSession={(sid) => onSession?.(sid)} onBtw={panes.openBtw} /> }}
+            artifacts={arts?.length ? { count: arts.length, body: <ArtifactList own list={arts} onOpen={(a) => (hasShell ? panes.openUrl(a.url) : onJump ? onJump({ to: "url", url: a.url, title: a.title }) : window.open(a.url, "_blank", "noreferrer"))} /> } : null}
             onFull={panes.toggleFull}
             onUrl={panes.setUrl}
             onPopOut={() => (panes.poppedOut(), onJump?.({ to: "browser" }))}

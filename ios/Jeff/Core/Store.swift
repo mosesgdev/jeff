@@ -52,6 +52,8 @@ final class Store {
   var pages: [String: ProjectPage] = [:]
   /// A project's Claude artifacts from its sessions' answers, newest first (server/projects/artifacts.ts).
   var artifacts: [String: [ProjectArtifact]] = [:]
+  /// One session's own artifacts, by its id (Views/Wege.swift).
+  var sessionArtifacts: [String: [ProjectArtifact]] = [:]
   /// Why the last load got nothing (the iPad says it, Views/PadFrame.swift).
   private(set) var door: Door?
   private var liveTask: Task<Void, Never>?

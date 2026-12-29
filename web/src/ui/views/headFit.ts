@@ -17,6 +17,6 @@ export const HEAD_FIT: BarFit = {
   folds: ":scope > .rd-pauto, :scope > .rd-ses-tools > :is(.rd-srv, .nb-hint)",
   keep: [
     { sel: ":scope > .rd-ses-t", min: (i) => (i <= STEPS.indexOf("short") ? TEXT_WORDS : TEXT_MIN) },
-    { sel: ":scope > .rd-pauto > .rd-tr", min: () => PROJECT_MIN },
+    { sel: ":scope > .rd-pauto > .rd-pauto-b > .rd-tr", min: () => PROJECT_MIN },
   ],
 };

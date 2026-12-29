@@ -14,21 +14,25 @@ extension Session {
   }
 }
 
-/// The head's button: the branch mark, a dot while one of them works or waits for Alex.
+/// The head's button: the branch mark (only artifacts: their mark), a dot while an Unter-Session waits for Alex.
 struct UnterButton: View {
   let kids: [Session]
+  var artifacts = 0
   let action: () -> Void
   var body: some View {
     // Blue only for what waits for Alex (DESIGN.md §4): a running Unter-Session shows in the sheet, not as a dot here.
     let waits = kids.filter { k in if case .need = HomeStatus.own(k) { return true }; return false }.count
     Button(action: action) {
-      RoundIcon(icon: "arrow.triangle.branch")
+      RoundIcon(icon: kids.isEmpty ? "doc.richtext" : "arrow.triangle.branch")
         .overlay(alignment: .topTrailing) {
           if waits > 0 { Circle().fill(T.blue).frame(width: 8, height: 8).overlay(Circle().stroke(T.ground, lineWidth: 2)).offset(x: -6, y: 6) }
         }
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(waits > 0 ? "Unter-Sessions, \(waits) \(waits == 1 ? "braucht" : "brauchen") dich" : "Unter-Sessions (\(kids.count))")
+    .accessibilityLabel([
+      kids.isEmpty ? nil : waits > 0 ? "Unter-Sessions, \(waits) \(waits == 1 ? "braucht" : "brauchen") dich" : "Unter-Sessions (\(kids.count))",
+      artifacts > 0 ? "Artefakte (\(artifacts))" : nil,
+    ].compactMap { $0 }.joined(separator: ", "))
   }
 }
 
@@ -38,6 +42,10 @@ struct UnterSheet: View {
   let parentId: String
   /// "Ganz öffnen": the sheet goes, the session opens (a side question in its own sheet).
   let open: (Session) -> Void
+  /// JeffChatView shows only the artifacts.
+  var onlyArtifacts = false
+  /// The chosen tab; nil = the first one there is.
+  @State private var tab: Int?
   @State private var sel: String?
   @State private var text = ""
   @State private var sending = false
@@ -45,13 +53,23 @@ struct UnterSheet: View {
   @FocusState private var typing: Bool
 
   var body: some View {
-    let kids = store.sessions.first { $0.id == parentId }?.kids(in: store.sessions) ?? []
+    let kids = onlyArtifacts ? [] : store.sessions.first { $0.id == parentId }?.kids(in: store.sessions) ?? []
+    let arts = store.sessionArtifacts[parentId] ?? []
+    let showArts = !arts.isEmpty && (kids.isEmpty || tab == 1)
     let picked = kids.first { $0.id == sel } ?? kids.first { if case .need = HomeStatus.own($0) { return true }; return false } ?? kids.last
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: T.s05) {
-          if kids.isEmpty { EmptyLine(text: "Keine Unter-Sessions.") }
-          ForEach(kids) { k in
+          if !kids.isEmpty && !arts.isEmpty {
+            Picker("Ansicht", selection: Binding(get: { tab ?? 0 }, set: { tab = $0 })) {
+              Text("Unter-Sessions, \(kids.count)").tag(0)
+              Text("Artefakte, \(arts.count)").tag(1)
+            }
+            .pickerStyle(.segmented).padding(.bottom, T.s2)
+          }
+          if showArts { SessionArtifactList(list: arts) }
+          else if kids.isEmpty { EmptyLine(text: "Keine Unter-Sessions.") }
+          ForEach(showArts ? [] : kids) { k in
             Button {
               withAnimation(.snappy(duration: 0.2)) { sel = k.id; note = nil }
             } label: {
@@ -63,12 +81,12 @@ struct UnterSheet: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(k.id == picked?.id ? .isSelected : [])
           }
-          if let k = picked { peek(k).padding(.top, T.s3) }
+          if !showArts, let k = picked { peek(k).padding(.top, T.s3) }
         }
         .padding(.horizontal, T.pad)
         .padding(.bottom, T.s6)
       }
-      .navigationTitle("Unter-Sessions")
+      .navigationTitle(showArts ? (kids.isEmpty ? "Artefakte, \(arts.count)" : "Artefakte") : "Unter-Sessions")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         // "Schließen", not "Fertig": "Fertig" is a status word (PRODUCT.md §9) and stands in the rows right below.

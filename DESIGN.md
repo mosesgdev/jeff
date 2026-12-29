@@ -131,6 +131,9 @@ side question join it while they exist), one section at a time. Rules:
   "Sessions und Kontext"; narrow it is its icon, never gone. The column "Sessions und Kontext" stays beside the browser from
   1280px; narrower it folds away while the browser is in front (the head's button and the navbar's switch lay it over
   as a sheet) and comes back with its tab when the browser closes.
+- **Artefakte, N** (Alex, 29 Dec): a tab of its own while this session has published any, newest first, only its own (not
+  its Unter-Sessions'), also without a project or a Bereich. The row and the click are the coordinator's
+  (`ArtifactRow`), without the session's name. No artifacts, no tab.
 - **The chat stands centred beside the area** (Alex, 28 Dec; replaces "the chat keeps its left edge" of 21 Dec). Beside
   every section (Unter-Sessions, Browser, Terminal, document, side question) messages, status row and composer stand centred
   in their column, all three on the same edges, up to 560px wide; a narrower column they fill with the normal side padding.
@@ -241,6 +244,13 @@ UX-Rundgang runs every width and theme with the navbar and adds one run with the
 the open rail. The collapsed rail stays a valid second form per device (⌘⇧S); its dot follows the same rule as the
 session tree: a blue dot for "braucht dich" (`ownKind` need; the rail is navigation, its marks stay blue), a ring for "Läuft".
 
+**Bereich wählen: every click counts (Alex, 29 Dec).** The menu opens on press, from any point of the button, whatever
+runs. A button that opens a menu never gets smaller under the pointer (at 0.96 the release landed beside it and the
+click was lost) and its pressed hit area reaches 4–6px past it. While a menu is open over a head, that head is no window
+drag region (it swallowed clicks on menu rows). The Mac window takes the first click also while another app is in front
+(`acceptFirstMouse`). `web/test/wege.browser.test.ts` clicks a raster of points in every run state. Under each Bereich the
+menu lists its coordinators (13px `--ink2`, one line, no counts): one click to any of them.
+
 **Hierarchie (Alex, 19 Dec, after Monocode v2; replaces "Sessionliste schmal" of 15 Dec).** Bereich → Projekt →
 Session → Unter-Session, the same on the web and the iPhone:
 
@@ -253,7 +263,10 @@ Session → Unter-Session, the same on the web and the iPhone:
 | Status | Glyph: amber dot = braucht dich, muted red = blockiert, blue ring = läuft, green dot = neu, an empty ring = quiet. An open decision also says its word at the end (Frage, Freigabe, Braucht dich, Blockiert). | Never colour alone: the words for decisions, an aria-label for every glyph. |
 
 Chrome stays low: "+" (new session in that Bereich or project) and "⋯" (the session's menu) appear only on hover or
-focus. A click on a folded Bereich or project line opens it for a look until another session opens. The content
+focus. **A project's name leads to its coordinator** (Alex, 29 Dec; replaces "a click opens it for a look"), without one
+to its page, also while a session of another project is open; the list stays. Folding is the small arrow's job (28px,
+40px to hit, before "+"). "Ohne Projekt" has nothing to open: its whole line folds. A coordinated project is always
+listed; its conversation has no row, its status glyph stands on the project's line. The content
 beside the tree sits in an inset, rounded panel (margin 8, radius 12 = the sheet's 20 minus the gap, `--stage`, 1px `--line`). Polish: rows inside the card are
 radius 8 (12 − 4 padding); +, ⋯ and "+N" press to 0.96 and reach 40px wide; a status change cross-fades its glyph and a
 project opening staggers its rows, both only after the first paint and never with reduced motion.
@@ -347,7 +360,8 @@ right column starts with **Zuletzt fertig** (five, then "Alle N fertigen") and *
 out, never "Noch keine …". The composer stays at the bottom. Same order on the iPhone's Bereich page.
 
 **Projekt mit Koordinator (Alex, 22 Dec).** The middle is the coordinator's conversation in the session's chat view; its
-title row is the project's head ("← Bereich · Projekt ⋯ Koordinator an"), the composer says "Aufgabe oder Frage an
+title row is the project's head ("← Bereich · Projekt ⋯ Koordinator an"; opened from a session, the arrow carries that
+session's title and leads back to it, as do Esc and Zurück, also after a reload; "Alle Projekte in …" is then in "⋯"), the composer says "Aufgabe oder Frage an
 Jeff". Before the first message: one calm line and one sentence above the composer, nothing else. A report from one of
 its sessions is one quiet line on the agent's side (`.rd-rep`: a turn-arrow, the session's name 12.5/500 `--ink2` as a
 link, what it did in `--ink3`; a failed queued start in `--st-err`), never the raw block. The right column is wider than
@@ -394,19 +408,23 @@ its own (min 7ch, right-aligned) so "+N" before it holds its place. No tabs "Ses
 puts "Automatisch · nach der ersten Nachricht" above a separator and the projects. From the moment Alex sends,
 his text stands in a quiet line above the emptied field with a spinner and "startet, ordnet zu …" ("startet …" without
 "Automatisch") until the session opens. In the session head an automatic project is a calm button after the state: folder, name, "·
-automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, the tooltip keeps it), no new colour; a
-click opens the same project choice as the session menu. iPhone: the same pill and menu entry (sparkles), and the head
-pill's subtitle "Bereich · Projekt · automatisch", a tap opens the ••• sheet with the project choice.
+automatisch" in `--ink3` (`.rd-pauto`; the word drops when the head is tight, the tooltip keeps it), no new colour. Since
+29 Dec every session with a project has this button: a click on the name leads to the coordinator (without one to the
+project's page), the small arrow beside it changes the assignment, as does the session menu; the tooltips say which.
+iPhone and iPad: the same pill and menu entry (sparkles); the head pill's subtitle is "Bereich · Projekt · automatisch",
+a tap on the pill leads to the coordinator or the page, on the coordinator's own pill to the project's page (Sessions,
+Artefakte, Kontext); the choice stays in the ••• sheet, under the same way in words (`Views/Wege.swift`).
 
 **Bereich automatisch (Alex, 29 Dec).** Jeff's question stands in one quiet row on the composer's lane, right above it
 (`views/AreaAsk.tsx`, `.rd-aask`): "Wohin gehört das?" in `--ink2`, then chips with the Bereich's swatch ("Bereich ·
 Projekt" when he suggests one) and "Ohne Bereich" last. Chips are 28px with 40px to hit; wrapped lines keep 12px, so the
 areas never touch. A long name is cut, the row never runs over. No card, no colour, no modal: the answer goes on above. The
 same row says "Ausgeblendet, weil hier einen Tag nichts war." with "Wieder zeigen". What Jeff chose himself is the head's
-`.rd-pauto` button with the spark icon and "Bereich · Projekt · automatisch"; its menu offers Bereiche, then projects. When the
+`.rd-pauto` button with the spark icon and "Bereich · Projekt · automatisch"; its menu offers Bereiche, then projects
+(the arrow beside it; the name leads to the coordinator or the project, without a project it opens the same menu). When the
 head is tight the spark stays, not a second swatch beside the way back's. iPhone and iPad (`Views/AreaAsk.swift`): the
 question above, 44pt capsules below it, between the pill and the composer, on the pill's edge; the head's subtitle says where it went, a tap
-opens the ••• sheet with "Projekt" and "Bereich"; "Ausgeblendet" is a group of the same sheet in Jeff's chat. A Bereich
+leads to the project (only a Bereich: opens the ••• sheet), which has "Projekt" and "Bereich"; "Ausgeblendet" is a group of the same sheet in Jeff's chat. A Bereich
 set while the chat is open never swaps the chat or its half-typed words.
 
 **Ein Wort für fertig (Alex, 19 Dec): „Fertig“.** An answered and a closed session both show "Fertig" with the same check;
@@ -1263,7 +1281,8 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     Bereich's tile, Jeff for "Alle", and ⌃⌄), then Eingang, Buzz and Mail as icons only, the current one on a chip,
     a blue dot on Eingang instead of a count. On the overview a tap on the Bereich button opens the Bereich menu
     upwards, flush left above the capsule: Alle and every Bereich from the config, a blue dot where something waits,
-    a check on the current one, nothing else. From Eingang, Buzz or Mail the first tap only leads back to the chosen
+    a check on the current one, and under each Bereich its coordinators (44 pt, `--ink2`; Alex, 29 Dec), nothing else;
+    past two thirds of the screen it scrolls. From Eingang, Buzz or Mail the first tap only leads back to the chosen
     Bereich's overview; the next one opens the menu. Choosing a Bereich shows its list in place of the overview and
     tints a soft glow from the top in its colour (neutral for Alle).
   - **Plus.** Beside the capsule a round glass plus. A tap opens the same small glass menu everywhere, flush right
@@ -1414,6 +1433,8 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
   runs or is new always shows, of the rest six and "N weitere". A row: status mark, title on two lines, one quiet line
   (what it needs, else the time). The open one lies on `T.pick` (ink 10 %). Beside it the chat, or "Neue Session" with
   Jeff's still over the question (over the keyboard only the question). Heute is the iPhone's overview "Alle".
+  A group's name opens the project's coordinator (without one its page, `BereichView(start:)`), its arrow (44 pt) folds;
+  the Bereich menu lists the coordinators under their Bereich (Alex, 29 Dec).
 - **Eingang:** compact rows left, the whole card right (Alex, 28 Dec: on build 100 the cards stood in the list and the
   page stayed empty). `Views/PadEingang.swift`, rules `Core/EinNav.swift`. A row, all of it tappable: logo, title on two
   lines, one quiet line, the time; long press gives the card's actions. The page shows the same `EinCard` in the reading

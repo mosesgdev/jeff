@@ -92,7 +92,9 @@ struct PadSplit: Equatable {
     var icon: String { ["sun.max", "bubble.left.and.text.bubble.right", "tray", "calendar", "number", "envelope"][rawValue] }
   }
   /// What the Sessions tab shows beside its list. `new` counts up, so each "Neue Session" is a fresh page.
-  enum Open: Hashable { case new(Int), session(String), jeff(Int), coordinator(String, String) }
+  enum Open: Hashable { case new(Int), session(String), jeff(Int), coordinator(String, String), project(String, String) }
+  /// A project from the list or the Bereich menu: its coordinator, without one its page.
+  func project(_ p: Project) { show(p.coordinated ? .coordinator(p.area, p.id) : .project(p.area, p.id)) }
 
   var tab: Tab = .sessions { didSet { if tab != .sessions { searching = false } } }
   private(set) var open: Open = .new(0)
@@ -155,7 +157,9 @@ struct PadSplit: Equatable {
     switch open {
     case .new: nav.go = .newSession
     case .jeff: nav.go = .ask
-    case .session, .coordinator: nav.go = .overview
+    case .session: nav.go = .overview
+    case .coordinator(let a, let p): nav.pick(ProjectPlace(area: a, id: p))
+    case .project(let a, let p): nav.pick(ProjectPlace(area: a, id: p, page: true))
     }
   }
 
@@ -225,7 +229,7 @@ struct PadSplit: Equatable {
 
 /// The Sessions tab's list: a Bereich's sessions by project. The rules are the Bereich page's (Views/Bereich.swift): a
 /// session another one started stands under its parent (its state counts there), a coordinator's conversation is the
-/// project's first row.
+/// project's own line.
 enum PadList {
   struct Row: Identifiable {
     let session: Session

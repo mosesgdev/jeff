@@ -15,6 +15,7 @@ struct PadSessions: View {
     }
     .onAppear(perform: startArea)
     .onChange(of: store.config?.areas.map(\.id)) { startArea() }
+    .task(id: store.config?.areas.map(\.id)) { await store.loadAllProjects() }
     .onChange(of: nav.area) { UserDefaults.standard.set(nav.area ?? "", forKey: PadNav.areaKey) }
   }
 
@@ -23,6 +24,7 @@ struct PadSessions: View {
     case .session(let id): SessionView(id: id)
     case .jeff(let n): JeffChatView(focus: n > 0)
     case .coordinator(let area, let id): CoordinatorChatView(area: area, id: id)
+    case .project(let area, let id): BereichView(areaId: area, start: id)
     case .new(let n):
       if let a = nav.area, store.area(a) != nil {
         NewSessionView(areaId: a, focus: n > 0) { pad.show(.session($0)) }.id(a)
@@ -97,28 +99,39 @@ struct PadSidebar: View {
             set: { folds["\(nav.area ?? "")/\(g.id)"] = $0 })
   }
 
+  /// A project's name opens its coordinator (without one its page), also over a session of another project; its own
+  /// arrow folds (Alex, 29 Dec; web SessionTree.tsx). "Ohne Projekt" has nothing to open: the whole line folds.
   private func header(_ g: PadList.Group, _ open: Binding<Bool>) -> some View {
-    Button { withAnimation(still ? nil : .snappy(duration: 0.25)) { open.wrappedValue.toggle() } } label: {
-      HStack(spacing: T.gap) {
-        Text(g.closed ? "\(g.name) · abgeschlossen" : g.name).font(.subheadline.weight(.semibold)).foregroundStyle(T.ink2).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
+    let toggle = { withAnimation(still ? nil : .snappy(duration: 0.25)) { open.wrappedValue.toggle() } }
+    let on = g.project.map { pad.open == .coordinator($0.area, $0.id) || pad.open == .project($0.area, $0.id) } ?? false
+    return HStack(spacing: 0) {
+      Button { if let p = g.project { pad.project(p) } else { toggle() } } label: {
+        HStack(spacing: T.gapIcon) {
+          Text(g.closed ? "\(g.name) · abgeschlossen" : g.name).font(.subheadline.weight(.semibold)).foregroundStyle(on ? T.ink : T.ink2).lineLimit(1)
+          // The coordinator has no row of its own: what it needs or does stands on its line.
+          if let s = g.project.flatMap({ $0.coordinated ? store.coordinatorOf($0) : nil }), case let k = HomeStatus.own(s, now: store.clock), k.rank <= 2 {
+            StatusMark(kind: k, failed: s.state == .failed, compact: true)
+          }
+          Spacer(minLength: 0)
+        }
+        .frame(minHeight: T.round).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityAddTraits(on ? [.isHeader, .isSelected] : .isHeader)
+      .accessibilityHint(g.project.map { $0.coordinated ? "Öffnet den Koordinator" : "Öffnet das Projekt" } ?? "")
+      Button(action: toggle) {
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.ink2)
           .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+          .frame(width: T.round, height: T.round, alignment: .trailing).contentShape(Rectangle())
       }
-      .frame(minHeight: T.round).contentShape(Rectangle())
-      .padProbe("list.group")
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(g.name) \(open.wrappedValue ? "zuklappen" : "aufklappen")")
     }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(.isHeader)
-    .accessibilityValue(open.wrappedValue ? "offen" : "zu")
+    .background { RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous).fill(on ? T.pick : .clear).padding(.horizontal, -T.gap) }
+    .padProbe("list.group")
   }
 
   @ViewBuilder private func rows(_ g: PadList.Group) -> some View {
-    if let p = g.project, p.coordinated, pad.query.isEmpty {
-      PadRow(title: "Gespräch mit \(store.config?.agent.name ?? "Jeff")", line: "Koordinator", on: pad.open == .coordinator(p.area, p.id)) {
-        RowSymbol(name: "bubble.left.and.text.bubble.right")
-      } action: { pad.show(.coordinator(p.area, p.id)) }
-    }
     let shown = pad.query.isEmpty && !all.contains(g.id) ? g.rows.enumerated().filter { $0.offset < PadList.rows || $0.element.kind.rank <= 2 }.map(\.element) : g.rows
     ForEach(shown) { r in
       PadRow(title: HomeStatus.btwTitle(r.session).title, line: line(r.session, r.kind), need: r.kind.rank == 0, strong: r.kind.rank <= 2, t3: r.session.isT3, call: r.session.call == true, on: pad.open == .session(r.id)) {
@@ -137,7 +150,7 @@ struct PadSidebar: View {
       }
       .buttonStyle(.plain)
     }
-    if g.rows.isEmpty, g.project?.coordinated != true { Text("Keine Sessions.").font(T.meta).foregroundStyle(T.ink2).padding(.bottom, T.s2) }
+    if g.rows.isEmpty { Text("Keine Sessions.").font(T.meta).foregroundStyle(T.ink2).padding(.bottom, T.s2) }
   }
 
   /// One quiet line: what it needs or does, else when something last happened.
@@ -146,16 +159,25 @@ struct PadSidebar: View {
     return shortTime(Date(timeIntervalSince1970: HomeStatus.activeOf(s) / 1000))
   }
 
+  private func choose(_ id: String?) { nav.area = id; pad.query = "" }
+
   /// The Bereich, the list's title: a tap changes it. The arrows lie on a round ground of their own, so it reads as a menu
   /// and not as a heading; a long name gives way before them.
   private var areaMenu: some View {
     let areas = store.config?.areas ?? []
     let area = store.area(nav.area)
     return Menu {
-      Picker("Bereich", selection: Binding(get: { nav.area }, set: { nav.area = $0; pad.query = "" })) {
-        ForEach(areas) { a in Text(a.label).tag(Optional(a.id)) }
-        Text("Ohne Bereich").tag(String?.none)
+      // Each Bereich with its coordinators under it: one tap to any of them.
+      ForEach(areas) { a in
+        Section {
+          Toggle(a.label, isOn: Binding(get: { nav.area == a.id }, set: { _ in choose(a.id) }))
+          ForEach(store.coordinated(a.id)) { p in
+            Button { choose(a.id); pad.project(p) } label: { Label(p.name, systemImage: "bubble.left.and.text.bubble.right") }
+              .accessibilityLabel("Koordinator \(p.name), \(a.label)")
+          }
+        }
       }
+      Section { Toggle("Ohne Bereich", isOn: Binding(get: { nav.area == nil }, set: { _ in choose(nil) })) }
     } label: {
       HStack(spacing: T.gap) {
         Group {

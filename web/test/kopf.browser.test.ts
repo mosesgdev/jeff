@@ -523,7 +523,7 @@ describe("Bereich automatisch", { concurrency: 3 }, () => {
     const pill = page.locator(".rd-pauto");
     assert.match((await pill.textContent())!, /Muster App · Fehler.*automatisch/);
     assert.equal(await page.locator(".rd-aask").count(), 0);
-    await pill.click();
+    await pill.locator(".rd-pauto-c").click();
     await page.locator(".rd-ctxm:not(.out) .rd-mi", { hasText: "Musterfirma" }).click();
     await page.waitForSelector(".rd-pauto", { state: "detached" });
     assert.deepEqual(await posts(page), [["move", { area: "firma" }]]);

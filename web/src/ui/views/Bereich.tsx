@@ -20,6 +20,7 @@ import { useCommands, type Attachment } from "../../lib/hermes.ts";
 import { startSession } from "../data.ts";
 import { info } from "../eingang/store.ts";
 import { type IconName, Button, CallMark, Composer, Dot, Field, Icon, IconButton, Logo, Menu, MenuItem, RowMark, Spinner, StatusLabel, Swatch, Toast, cx } from "../ui.tsx";
+import { ProjectBack, type From } from "./ProjectBack.tsx";
 import { activeOf, btwTitle, byActivity, lastActive } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
 import { Glyph } from "./SessionTree.tsx";
@@ -139,7 +140,7 @@ const meetingOrder = (a: MeetingRow, b: MeetingRow) => (a.upcoming === b.upcomin
 
 /** `open` = the session shown in the thread pane beside the list, `openMeeting` the meeting: the list is then a
  *  narrow column. `project` narrows the whole Bereich (this list and the side column) to one project. */
-export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, onSettings, direct }: { area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; /** a project's "Einstellungen" (Coordinator.tsx ProjectSettings) */ onSettings?: (id: string) => void; /** the project's own list although its coordinator is on ("Session direkt starten") */ direct?: boolean }) {
+export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, onBuzz, open, openMeeting, project, onProject, onMeeting, onSettings, direct, from }: { /** a project's page: the session Alex came from */ from?: From | null; area: AreaLook; areas: AreaLook[]; sessions: Session[]; agent: string; fromEingang: Set<string>; onSession: (id: string) => void; onBuzz?: (s: Session) => void; open?: string | null; openMeeting?: string | null; project?: string | null; onProject?: (id: string | null) => void; onMeeting?: (id: string) => void; /** a project's "Einstellungen" (Coordinator.tsx ProjectSettings) */ onSettings?: (id: string) => void; /** the project's own list although its coordinator is on ("Session direkt starten") */ direct?: boolean }) {
   const narrow = !!open || !!openMeeting;
   const overview = area.id === "";
   const [doneOpen, setDoneOpen] = useState(false);
@@ -238,6 +239,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
   };
   /** The project's own menu (right-click on its row, its "…", or the "…" beside its name when the Bereich is narrowed to it). */
   const projectMenu = (p: Project): CtxItem[] => [
+    ...(from && filter === p.id ? [{ label: `Alle Projekte in ${area.name}`, icon: "left" as IconName, run: () => onProject?.(null) }] : []),
     ...(filter === p.id ? [] : [{ label: `Nur ${p.name} zeigen`, icon: "right" as IconName, run: () => onProject?.(p.id) }, { sep: true } as CtxItem]),
     ...(direct && filter === p.id ? [{ label: "Zum Koordinator", icon: "talk" as IconName, run: () => onProject?.(p.id) }] : []),
     ...(onSettings ? [{ label: "Einstellungen", icon: "gear" as IconName, run: () => onSettings(p.id) }] : []),
@@ -321,11 +323,7 @@ export function Bereich({ area, areas, sessions, agent, fromEingang, onSession, 
       {fp || filter ? (
         <>
           <header className="rd-phead">
-            <button type="button" className="rd-back" onClick={() => onProject?.(null)} aria-label={`Zurück zu ${area.name}`} data-tip={`Alle Projekte in ${area.name}`}>
-              <Icon name="left" size={14} />
-              {area.logo ? <Swatch color={area.color} logo={area.logo} logoFull={area.logoFull} size={16} /> : <span className="rd-swq" style={{ background: area.color, width: 10, height: 10 }} />}
-              <span className="rd-tr">{area.name}</span>
-            </button>
+            <ProjectBack area={area} from={from} onBack={() => onProject?.(null)} />
             <Icon name="folder" size={16} />
             <h1 className="rd-h1 rd-tr">{fp?.name ?? filter}</h1>
             {fp && <IconButton icon="dots" size={14} label={`Mehr zu ${fp.name}`} onClick={(e) => ctx.showAt(e.currentTarget, projectMenu(fp))} />}

@@ -112,7 +112,7 @@ const SECTION_ICON: Record<Section, IconName> = { unter: "branch", browser: "web
  *  terminal and the side question stay. Its width is dragged on its left edge and kept for every session (T3: 540px,
  *  at least 360px, the chat keeps 360px). Where that does not fit even with the list folded away, it lies over the chat as a sheet
  *  (views.css); Esc or a click beside it closes it. */
-export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFull, onUrl, onPopOut, onDevice, onLink, resolve, btw, unter }: { sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onToggle: (k: PaneKind) => void; onHide: () => void; onClose: (k: PaneKind) => void; onFull: () => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null; unter: { count: number; busy: number; body: React.ReactNode } }) {
+export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFull, onUrl, onPopOut, onDevice, onLink, resolve, btw, unter, artifacts }: { /** the session's own artifacts: a tab while there are some */ artifacts?: { count: number; body: React.ReactNode } | null; sid: string; pane: PaneState; onOpen: (k: PaneKind) => void; onToggle: (k: PaneKind) => void; onHide: () => void; onClose: (k: PaneKind) => void; onFull: () => void; onUrl: (u: string) => void; onPopOut: () => void; onDevice?: (d: DeviceId) => void; onLink?: (url: string) => void; resolve?: ((src: string, download?: boolean) => string) | null; btw?: { title: string; body: React.ReactNode } | null; unter: { count: number; busy: number; body: React.ReactNode } }) {
   const box = useRef<HTMLDivElement>(null);
   const hasShell = !!shell();
   // Esc, in this order (lib/paneState.ts escStep): annotate mode ends, then Vollbild, then the area closes, before the
@@ -199,13 +199,13 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
   if (!pane.show && !pane.term && !(webLive && pane.url)) return null;
   const show = pane.show;
   const tip = pane.full ? "Session einblenden (⌘⇧↩)" : "Vollbild (⌘⇧↩)";
-  const fullBtn = show && show !== "unter" && show !== "session" ? <IconButton icon={pane.full ? "unfull" : "full"} label={tip} on={pane.full} onClick={onFull} /> : null;
+  const fullBtn = show && show !== "unter" && show !== "session" && show !== "artefakte" ? <IconButton icon={pane.full ? "unfull" : "full"} label={tip} on={pane.full} onClick={onFull} /> : null;
   const sections = SECTIONS.filter((k) => k !== "browser" || hasShell);
   return (
     <>
       {show && !pane.full && <div className="rd-pane-scrim" aria-hidden onClick={onHide} />}
       {show && <Grip />}
-      <div ref={box} hidden={!show} className={cx("rd-pane", show === "terminal" ? "is-term" : show === "doc" ? "is-doc" : show === "session" ? "is-btw" : show === "unter" ? "is-unter" : "is-web", pane.full && "is-full")} role="complementary" aria-label="Nebenbereich">
+      <div ref={box} hidden={!show} className={cx("rd-pane", show === "terminal" ? "is-term" : show === "doc" ? "is-doc" : show === "session" ? "is-btw" : show === "unter" || show === "artefakte" ? "is-unter" : "is-web", pane.full && "is-full")} role="complementary" aria-label="Nebenbereich">
         <div className="rd-pane-h nb-head">
           {pane.full && <IconButton icon="rail" className="rd-pane-back rd-list-btn" label="Session einblenden (⌘⇧↩)" onClick={onFull} />}
           <div className="nb-switch" role="tablist" aria-label="Nebenbereich">
@@ -216,6 +216,13 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
                 {k === "unter" && unter.count > 0 && <span className={cx("nb-n", unter.busy > 0 && "busy")} aria-label={unter.busy ? `${unter.busy} arbeiten oder warten` : `${unter.count}`}>{unter.busy || unter.count}</span>}
               </button>
             ))}
+            {!!artifacts?.count && (
+              <button type="button" role="tab" aria-selected={show === "artefakte"} className={cx("nb-sw", show === "artefakte" && "on")} onClick={() => onOpen("artefakte")} aria-label={`Artefakte, ${artifacts.count}`} data-tip="Artefakte dieser Session">
+                <Icon name="doc" size={14} />
+                <span className="nb-sw-l">Artefakte</span>
+                <span className="nb-n">{artifacts.count}</span>
+              </button>
+            )}
             {pane.doc && (
               <button type="button" role="tab" aria-selected={show === "doc"} className={cx("nb-sw icon", show === "doc" && "on")} onClick={() => onOpen("doc")} aria-label={`Dokument: ${pane.doc.path.split("/").pop()}`} data-tip={pane.doc.path.split("/").pop() ?? "Dokument"}>
                 <Icon name="doc" size={14} />
@@ -232,6 +239,7 @@ export function SessionPane({ sid, pane, onOpen, onToggle, onHide, onClose, onFu
           <IconButton icon="x" className="nb-x" label="Nebenbereich schließen · Esc" onClick={onHide} />
         </div>
         {show === "unter" && unter.body}
+        {show === "artefakte" && artifacts && <div className="nb-body">{artifacts.body}</div>}
         {pane.btw !== null && btw && show === "session" && (
           <>
             <div className="rd-pane-h rd-pane-sub">

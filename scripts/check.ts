@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const BROWSER = ["buzz", "kopf", "pille", "markieren", "ziehen", "kalender", "quote", "fokus", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar", "livecall", "telefon", "gespraech"];
+const BROWSER = ["buzz", "kopf", "wege", "pille", "markieren", "ziehen", "kalender", "quote", "fokus", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar", "livecall", "telefon", "gespraech"];
 const MIN = 60_000;
 const LIMIT: Record<string, number> = { buzz: 5 * MIN };
 

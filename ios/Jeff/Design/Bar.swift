@@ -22,7 +22,7 @@ import SwiftUI
   var go: Go?
   /// The Eingang's chosen item and what is open over it, in both layouts of an iPad window.
   let ein = EinNav()
-  enum Go: Equatable { case overview, newSession, ask }
+  enum Go: Equatable { case overview, newSession, ask, project(ProjectPlace) }
 
   /// The Bereich button: on the overview it opens (or closes) the Bereich menu; from Eingang, Buzz or Mail the first
   /// tap only leads back to the chosen Bereich's overview, the next one opens the menu.
@@ -40,6 +40,8 @@ import SwiftUI
   func newSession() { menu = false; plusMenu = false; tab = 0; go = .newSession }
   /// A Bereich from the menu: its overview.
   func pick(_ id: String?) { area = id; menu = false; plusMenu = false; tab = 0; go = .overview }
+  /// A coordinator from the menu: over its Bereich's overview, so back leads there.
+  func pick(_ p: ProjectPlace) { pick(p.area); go = .project(p) }
   func closeMenus() { menu = false; plusMenu = false }
 
   /// Where something new starts: the chosen Bereich (if the config still has it) and its project.
@@ -240,19 +242,44 @@ struct AreaMenu: View {
   @Environment(AppNav.self) private var nav
   /// Grows with the text size, at most as wide as the screen allows (343 pt on the smallest iPhone).
   @ScaledMetric(relativeTo: .body) private var width: CGFloat = 260
+  /// What the rows need: a long list scrolls instead of running over the head.
+  @State private var need: CGFloat = 0
+  @State private var room: CGFloat = 560
   var body: some View {
+    ScrollView { list.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { need = $0 } }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(width: min(width, 343), height: min(need, room))
+      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .onAppear { if let h = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow?.bounds.height }).first { room = h * 0.66 } }
+      .task { await store.loadAllProjects() }
+  }
+  private var list: some View {
     let areas = store.config?.areas ?? []
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
       row(nil, label: "Alle", tile: AnyView(AllTile(size: 26)), waits: false)
       Rectangle().fill(T.hair).frame(height: 1).padding(.horizontal, T.padCtl).padding(.vertical, T.s1)
       ForEach(areas) { a in
         let waits = store.sessions.contains { $0.area == a.id && $0.archived != true && $0.needsYou }
         row(a.id, label: a.label, tile: AnyView(AreaTile(area: a, size: 26)), waits: waits)
+        ForEach(store.coordinated(a.id)) { p in coordinator(p, a) }
       }
     }
     .padding(T.s15)
-    .frame(width: min(width, 343))
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+  }
+
+  /// A coordinated project, quiet under its Bereich: one tap to its coordinator.
+  private func coordinator(_ p: Project, _ a: Area) -> some View {
+    Button { withAnimation(.snappy(duration: 0.22)) { nav.pick(ProjectPlace(area: a.id, id: p.id)) } } label: {
+      HStack(spacing: T.gapBar) {
+        Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 13)).foregroundStyle(T.ink3).frame(width: 26)
+        Text(p.name).font(T.ui).foregroundStyle(T.ink2).lineLimit(1)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, T.padCtl).frame(minHeight: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Koordinator \(p.name), \(a.label)")
   }
 
   private func row(_ id: String?, label: String, tile: AnyView, waits: Bool) -> some View {
