@@ -454,6 +454,10 @@ selected text, pick a colour, paste from the clipboard history. Design rules: DE
   read (web). "Antworte nur, wenn ich Jeff sage" holds for all of it: then the voice keeps it until Alex speaks to it.
   When the line breaks, the next call from the same place within ten minutes goes on in the same session; after hanging
   up a call is a new conversation as always. The same on iPhone, iPad and watch. Jeff still never calls by himself.
+- **Ein Satz bleibt ein Auftrag** (Alex, 29 Dec): a short pause to think in a call does not cut a sentence in two; Jeff gets
+  it once Alex has finished. What he adds while Jeff works reaches the running task at once instead of waiting behind it,
+  also while he shares his screen; two orders apart stay two. Nothing is done twice and one answer is said once. Hanging up
+  in the middle of a sentence starts nothing. Same on web, iPhone, iPad and watch.
 - **Bildschirm teilen im Gespräch** (Alex, 28 Dec): in a GPT Live call one button lets Jeff's voice see a window or a
   screen (Mac app and browser). It talks about what it sees by itself; what it hands to Jeff carries one still of that
   moment as a normal attachment, never without sharing. Every call starts without a picture; sharing ends with a click,

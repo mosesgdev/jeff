@@ -11,7 +11,7 @@ const add = (g: ReturnType<typeof gw>, file?: any) => addToTurn("n", undefined, 
 
 test("into the running turn, with the hint hidden behind the context mark", async () => {
   const g = gw(running, () => ({ status: "queued" }));
-  assert.equal(await add(g, { name: "Bild.jpg", path: "/x/Bild.jpg" }), "steered");
+  assert.equal(await add(g, { name: "Bild.jpg", mime: "image/jpeg", data: "", path: "/x/Bild.jpg" }), "steered");
   const p = g.calls[1].p;
   assert.deepEqual([g.calls[1].m, p.session_id, p.execution_generation], ["session.steer", "rt", 7]);
   assert.match(p.text, /^aber nur iPhone\n\n\[Angehängte Datei: Bild\.jpg → \/x\/Bild\.jpg\]\n\n--- Attached Context ---\n\[Jeff-App: gesprochen/);

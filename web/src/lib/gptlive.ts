@@ -8,7 +8,7 @@ import { noteSpoken } from "./voice.ts";
 import { useSyncExternalStore } from "react";
 import { post, shell } from "./api.ts";
 import { CallStand, type StandSession } from "./callStand.ts";
-import { CallTurn, type HandOff } from "./callTurn.ts";
+import { AGAIN, CallTurn, SAME, WORKING, type HandOff } from "./callTurn.ts";
 import { canShareScreen, detailLine, grabStill, liveShare, pickScreen, refusalNote, SHARE_OFF, SHARE_ON, takesVideo, watchTrack, type ShareNote, type ShareState } from "./liveShare.ts";
 
 export type LiveLine = { who: "du" | "jeff"; text: string };
@@ -92,9 +92,6 @@ async function loud(pc: RTCPeerConnection) {
   return out;
 }
 
-/** Instead of an answer the voice has been given a moment ago. */
-const SAME = "Dazu gibt es keine eigene Antwort: Was Jeff eben gemeldet hat, gilt auch dafür. Wiederhole es nicht.";
-
 /** The session a call was started from, as the server read it: its compact context (lib/voiceOrigin.ts). */
 export type LiveOrigin = { id: string; title: string; context: string };
 
@@ -156,12 +153,16 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
     } else if (!turn.holding && !stand?.waiting) sound = { mic: false, voice: false };
     turn.tick(Date.now(), sound.mic);
   }, 100);
+  // In the order he spoke: an addition never overtakes an order whose still is not drawn yet.
+  let inOrder: Promise<unknown> = Promise.resolve();
   const handOff = (h: HandOff) => {
     noteSpoken(h.text);
     if (h.id === null) stand?.asked(Date.now()), put({ phase: "asking" });
-    share
-      .still()
-      .then((still) => opts.ask(h.text, origin, still, h.more))
+    const drawn = share.still();
+    const asked = inOrder.then(() => drawn).then((still) => ({ answer: opts.ask(h.text, origin, still, h.more) }));
+    inOrder = asked.catch(() => {});
+    asked
+      .then((x) => x.answer)
       .then((answer) => answer, (err: Error) => `Das hat nicht geklappt: ${err.message}`)
       .then((answer) => {
         if (closed) return;
@@ -174,8 +175,8 @@ export async function startLive(opts: { ask: (text: string, origin: LiveOrigin |
   };
   const turn = new CallTurn({
     go: handOff,
-    same: (id) => {
-      dc.send(JSON.stringify({ type: "session.thinking.append", event_id: `stand_same_${++n}`, delegation_id: id, content: "Daran arbeitet Jeff schon, seine Antwort kommt noch." }));
+    same: (id, working) => {
+      dc.send(JSON.stringify({ type: working ? "session.thinking.append" : "session.commentary.append", event_id: `stand_same_${++n}`, delegation_id: id, content: working ? WORKING : AGAIN }));
       stand?.answered("", Date.now());
       if (!turn.busy) put({ phase: "listening" });
     },

@@ -80,6 +80,8 @@ actor WatchActions {
   private let server: WatchServer
   private var runs: [String: (at: Date, task: Task<WatchReply, Never>)] = [:]
   private let now: @Sendable () -> Double
+  /// The hand-over before this one (`delegate`).
+  private var handing: Task<Void, Never>?
 
   init(server: WatchServer, now: @escaping @Sendable () -> Double = HomeStatus.now) {
     self.server = server
@@ -165,11 +167,26 @@ actor WatchActions {
     guard !t.isEmpty else { return "Ich habe nichts verstanden." }
     let t0 = now()
     let id: String
+    // In the order he spoke (the actor itself lets a second one in while the first still waits for the server).
+    let before = handing
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    handing = Task { for await _ in gate {} }
+    await before?.value
+    defer { open.finish() }
     do {
       let list = try await server.sessions()
       if let cid = server.chatSession, let s = list.first(where: { $0.id == cid }), s.archived != true, s.closedAt == nil {
-        let req = Store.sendRequest(s, t, voice: true)
-        try await server.post(req.path, req.body)
+        // While Jeff works it reaches him in that turn (CallAdd), else as the next message.
+        var took = false
+        if CallAdd.fits(s) {
+          let r: Result<Data, Error>
+          do { r = .success(try await server.post("/api/voice/add", CallAdd.body(s, t, []))) } catch { r = .failure(error) }
+          took = try CallAdd.took(r)
+        }
+        if !took {
+          let req = Store.sendRequest(s, t, voice: true)
+          try await server.post(req.path, req.body)
+        }
         id = s.id
       } else {
         let data = try await server.post("/api/sessions/start", ["area": NSNull(), "title": "Gespräch mit Jeff", "titleSource": "derived", "prompt": t, "voice": true])
@@ -180,6 +197,7 @@ actor WatchActions {
     } catch {
       return "Das ging nicht an Jeff: \(error.localizedDescription)"
     }
+    open.finish()
     at(id)
     let end = Date().addingTimeInterval(limit)
     while Date() < end {

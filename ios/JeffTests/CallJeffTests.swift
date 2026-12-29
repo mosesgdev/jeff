@@ -19,7 +19,7 @@ import XCTest
     live.demo("think")
     XCTAssertTrue(live.inCall)
     let lines = live.lines
-    await live.start { _, _ in XCTFail("no second call"); return "" }
+    await live.start { _, _, _ in XCTFail("no second call"); return "" }
     XCTAssertEqual(live.phase, .asking)
     XCTAssertEqual(live.lines, lines)
     live.demo("error")

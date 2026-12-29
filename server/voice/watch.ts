@@ -13,7 +13,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { refuse } from "../core/guard.ts";
-import { CallTurn, type HandOff } from "../../web/src/lib/callTurn.ts";
+import { AGAIN, CallTurn, SAME, WORKING, type HandOff } from "../../web/src/lib/callTurn.ts";
 import { CallStand, type StandSession } from "../../web/src/lib/callStand.ts";
 import { FRAME_SAMPLES, Kind, RATE, Reorder, State, coder, decodeAudio, encodeAudio, frame, json, parse, peak, readJson, silenceAudio } from "./watchWire.ts";
 
@@ -64,8 +64,8 @@ export class WatchCall {
   /** When Alex's words go to Jeff (callTurn.ts). */
   private turn = new CallTurn({
     go: (h) => this.handOff(h),
-    same: (id) => {
-      this.toAi({ type: "session.thinking.append", event_id: `same_${id}`.slice(0, 60), delegation_id: id, content: "Daran arbeitet Jeff schon, seine Antwort kommt noch." });
+    same: (id, working) => {
+      this.toAi({ type: working ? "session.thinking.append" : "session.commentary.append", event_id: `same_${id}`.slice(0, 60), delegation_id: id, content: working ? WORKING : AGAIN });
       this.stand?.answered("", Date.now());
     },
   });
@@ -181,7 +181,7 @@ export class WatchCall {
     const append = (type: string, content: string) => this.toAi({ type, event_id: `stand_${++this.standNo}`, delegation_id: null, content });
     const stand = (this.stand = new CallStand({ know: (t) => append("session.thinking.append", t), say: (t) => append("session.commentary.append", t) }));
     // The question that made the session is on its way already.
-    if (this.turn.busy) stand.asked(Date.now());
+    for (let i = this.turn.count; i > 0; i--) stand.asked(Date.now());
     let list: readonly StandSession[] = [];
     let readAt = 0;
     const tick = () => {
@@ -274,7 +274,7 @@ export class WatchCall {
     this.asks.delete(id);
     const say = this.turn.answered(a.h.key, text, Date.now());
     // At most ~500 tokens go back; the voice summarises anyway (as GPTLive.swift).
-    this.toAi({ type: say ? "session.commentary.append" : "session.thinking.append", event_id: `jeff_${id}`.slice(0, 60), delegation_id: a.h.id, content: say ? text.slice(0, 1800) : "Dazu gibt es keine eigene Antwort: Was Jeff eben gemeldet hat, gilt auch dafür. Wiederhole es nicht." });
+    this.toAi({ type: say ? "session.commentary.append" : "session.thinking.append", event_id: `jeff_${id}`.slice(0, 60), delegation_id: a.h.id, content: say ? text.slice(0, 1800) : SAME });
     this.stand?.answered(text, Date.now());
     if (!this.turn.busy) this.state(State.listening);
   }

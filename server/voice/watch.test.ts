@@ -250,10 +250,45 @@ describe("watch call bridge", () => {
     const p = await phone();
     await until(() => mock.ws);
     mock.say({ type: "session.started" });
+    mock.say({ type: "session.input_transcript.delta", delta: "Was läuft?" });
     mock.say({ type: "session.delegation.created", delegation: { id: "item_2" } });
     await until(() => mock.got.some((e) => e.type === "session.commentary.append"));
     assert.match(mock.got.find((e) => e.type === "session.commentary.append").content, /länger/);
     p.ws.close();
+  });
+
+  test("a pause to think: one delegation frame; an addition is marked; hanging up sends a finished order, never half a sentence", async () => {
+    const p = await phone();
+    await until(() => mock.ws);
+    mock.say({ type: "session.started" });
+    const frames = () => p.of(Kind.delegate).map((f: any) => JSON.parse(f.payload.toString()));
+    mock.say({ type: "session.input_transcript.delta", delta: "Starte eine Session und" });
+    mock.say({ type: "session.delegation.created", delegation: { id: "a" } });
+    await new Promise((r) => setTimeout(r, 900));
+    assert.equal(frames().length, 0);
+    mock.say({ type: "session.input_transcript.delta", delta: " prüf die Uhr." });
+    mock.say({ type: "session.delegation.created", delegation: { id: "b" } });
+    await until(() => frames().length === 1);
+    assert.deepEqual(frames()[0], { id: "b", text: "Starte eine Session und prüf die Uhr." });
+    mock.say({ type: "session.input_transcript.delta", delta: "aber nur auf Deutsch." });
+    mock.say({ type: "session.delegation.created", delegation: { id: "c" } });
+    await until(() => frames().length === 2);
+    assert.deepEqual(frames()[1], { id: "c", text: "aber nur auf Deutsch.", more: true });
+    mock.say({ type: "session.input_transcript.delta", delta: "Und schreib Daniel." });
+    mock.say({ type: "session.delegation.created", delegation: { id: "d" } });
+    await new Promise((r) => setTimeout(r, 60));
+    p.send(Kind.hangup);
+    await until(() => frames().length === 3);
+    const q = await phone(43);
+    await until(() => mock.ws);
+    await new Promise((r) => setTimeout(r, 50));
+    mock.say({ type: "session.started" });
+    mock.say({ type: "session.input_transcript.delta", delta: "Lösch bitte die" });
+    mock.say({ type: "session.delegation.created", delegation: { id: "e" } });
+    await new Promise((r) => setTimeout(r, 60));
+    q.send(Kind.hangup);
+    await until(() => q.of(Kind.ended).length);
+    assert.equal(q.of(Kind.delegate).length, 0);
   });
 
   test("mute and unmute reach GPT Live", async () => {

@@ -20,8 +20,8 @@ export type HandOff = {
 };
 export type TurnOut = {
   go: (h: HandOff) => void;
-  /** A delegation without new words while Jeff works on them already: nothing goes out. */
-  same: (id: string) => void;
+  /** A delegation without new words: nothing goes out (never the same order twice). `working`: Jeff has them already. */
+  same: (id: string, working: boolean) => void;
 };
 
 /** Late transcripts of words spoken before the delegation. */
@@ -33,6 +33,7 @@ export const DANGLING_MS = 2500;
 export const CAP_MS = 20_000;
 /** A delegation, but no words yet. */
 const EMPTY_MS = 1500;
+const EMPTY_IDLE_MS = 3000;
 /** Speech this soon after the last word before a hand-off goes on with it. */
 const MORE_MS = 4000;
 const NOISE_MS = 4000;
@@ -77,6 +78,10 @@ export class CallTurn {
     return this.hold !== null || this.open.size > 0;
   }
 
+  get count() {
+    return this.open.size + (this.hold ? 1 : 0);
+  }
+
   heard(delta: string, now: number) {
     if (!delta) return;
     if (!this.buf.trim()) (this.bufAt = now), (this.replied = false);
@@ -107,7 +112,7 @@ export class CallTurn {
     const quiet = now - Math.max(this.wordAt, this.soundAt);
     if (this.hold) {
       const held = now - this.hold.at;
-      if (!text) return void (held >= EMPTY_MS && this.empty(now));
+      if (!text) return void (held >= (this.open.size ? EMPTY_MS : EMPTY_IDLE_MS) && this.empty());
       if ((held >= FLOOR_MS && quiet >= waitFor(text)) || held >= CAP_MS) this.go(this.hold.id, now);
     } else if (text && this.open.size && !this.replied && this.goesOn(text) && quiet >= DANGLING_MS) this.go(null, now);
   }
@@ -137,14 +142,10 @@ export class CallTurn {
     return this.bufAt - this.last.wordAt < MORE_MS && (/^\p{Ll}/u.test(text) || !ended(this.last.text));
   }
 
-  private empty(now: number) {
+  private empty() {
     const id = this.hold!.id;
-    if (this.open.size || !this.last) {
-      this.hold = null;
-      return this.out.same(id);
-    }
-    this.buf = this.last.text;
-    this.go(id, now);
+    this.hold = null;
+    this.out.same(id, this.open.size > 0);
   }
 
   private go(id: string | null, now: number) {
@@ -158,6 +159,11 @@ export class CallTurn {
     this.out.go({ key, id, text: text.replace(/^[,;.…)\s]+/, "") || text, more });
   }
 }
+
+/** What the voice gets instead of Jeff's answer: silent, except AGAIN, which it says. */
+export const WORKING = "Daran arbeitet Jeff schon, seine Antwort kommt noch.";
+export const SAME = "Dazu gibt es keine eigene Antwort: Was Jeff eben gemeldet hat, gilt auch dafür. Wiederhole es nicht.";
+export const AGAIN = "Dazu sind bei mir keine neuen Worte angekommen. Sag es bitte noch einmal.";
 
 /** Goes hidden with words that reach Jeff while he works (phone.ts, server/voice/add.ts). */
 export const MORE_HINT = "[Jeff-App: gesprochen, während du arbeitest]\nDas hat Alex im Telefonat direkt nach seiner letzten Nachricht gesagt. Geht der Satz davor hier weiter, lies beides als einen Satz und passe die laufende Aufgabe an. Ist es ein eigener Auftrag, erledige ihn zusätzlich. Fang nichts doppelt an und antworte am Ende einmal für alles.";

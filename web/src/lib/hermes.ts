@@ -697,7 +697,7 @@ export function askAndWait(sid: string, text: string, atts: Attachment[] = [], c
       if (c.state === "running") started = true;
       if (c.state === "needs-you" && c.questions[0]) return done(), ok(`Jeff fragt: ${c.questions[0].text}${c.questions[0].choices?.length ? ` (Optionen: ${c.questions[0].choices.join(", ")})` : ""}`);
       const mine = c.msgs.slice(before).find((m) => m.role === "user" && m.text === text);
-      if (mine?.steer === "failed") return done(), bad(new Error("Der Nachtrag kam vielleicht nicht bei Jeff an. Sag ihn bitte noch einmal."));
+      if (mine?.steer === "failed") return done(), bad(new Error("Es ist unklar, ob der Nachtrag bei Jeff angekommen ist."));
       if (!started || c.state === "running" || c.state === "loading") return;
       // It waits behind the turn that has just ended: its own turn is still to come.
       if ((mine?.steer === "sending" || mine?.steer === "queued" || mine?.steer === "sent") && !c.error && !c.msgs.slice(c.msgs.indexOf(mine)).some((m) => m.role === "assistant" && m.text)) return;

@@ -5,7 +5,7 @@
 // Hermes session and speaks his answer (web/src/lib/gptlive.ts). The Apple Watch calls over a WebSocket instead
 // (watch.ts): it has no WebRTC.
 import { HttpError, route } from "../core/http.ts";
-import { byId, originInfo, sessionList, voiceEnded } from "../sessions/index.ts";
+import { byId, originInfo, sessionList, uploads, voiceEnded } from "../sessions/index.ts";
 import { originContext } from "../../web/src/lib/voiceOrigin.ts";
 import { addToTurn } from "./add.ts";
 import { transcribeLocal } from "./transcribe.ts";
@@ -121,9 +121,8 @@ export function voiceRoutes() {
     const text = String(b?.text ?? "").trim();
     if (!text) throw new HttpError(400, "text fehlt");
     const { s } = byId(String(b?.session ?? ""));
-    const f = b?.file;
-    const file = f && typeof f.path === "string" && typeof f.name === "string" ? { name: f.name, path: f.path, ...(typeof f.size === "number" ? { size: f.size } : {}) } : null;
-    return { status: s.harness === "hermes" ? await addToTurn(s.native, s.profile, text, file) : "idle" };
+    const still = uploads(b?.files)[0] ?? null;
+    return { status: s.harness === "hermes" ? await addToTurn(s.native, s.profile, text, still) : "idle" };
   });
 
   /** A call started from a session ended: that session gets a quiet note with the call's session (once). */

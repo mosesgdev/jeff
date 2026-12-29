@@ -50,7 +50,14 @@ function call(origin: string | null): Promise<boolean> {
   const on = old && !old.archived && !old.closedAt ? old : null;
   let made: Promise<Session> | null = on && Promise.resolve(on);
   let over = false;
+  // One after the other, in the order he spoke (a picture may take a moment to upload).
+  let inOrder: Promise<unknown> = Promise.resolve();
   const later = async (t: string, still: Blob | null, more: boolean) => {
+    const sent = inOrder.then(() => hand(t, still, more));
+    inOrder = sent.catch(() => {});
+    return (await sent).answer;
+  };
+  const hand = async (t: string, still: Blob | null, more: boolean) => {
     const s = await made!;
     await readChat(s.native, s.profile);
     const hint = placeHint(place) ?? "";
@@ -58,10 +65,10 @@ function call(origin: string | null): Promise<boolean> {
     // (Hermes' rule for a busy session), so a picture goes by its path, and an addition to the last sentence without.
     if (chatRunning(s.native)) {
       const a = more ? null : await stillAttachment(still, "upload");
-      return askAndWait(s.native, a ? `${t}\n\n${fileRef(a)}` : t, [], [MORE_HINT, hint].filter(Boolean).join("\n\n"));
+      return { answer: askAndWait(s.native, a ? `${t}\n\n${fileRef(a)}` : t, [], [MORE_HINT, hint].filter(Boolean).join("\n\n")) };
     }
     const a = await stillAttachment(still, "inline");
-    return askAndWait(s.native, t, a ? [a] : [], hint || undefined);
+    return { answer: askAndWait(s.native, t, a ? [a] : [], hint || undefined) };
   };
   const ask = async (t: string, from: LiveOrigin | null, still: Blob | null, more = false) => {
     const t0 = Date.now();

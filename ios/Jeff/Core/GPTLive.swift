@@ -51,9 +51,14 @@ final class GPTLive {
   private var run = 0
   /// A call is on or being set up; there is never a second one.
   var inCall: Bool { !closed || phase == .connecting || phase == .listening || phase == .asking }
-  private var heard = ""
+  /// When Alex's words go to Jeff (Core/CallTurn.swift).
+  private var turn = CallTurn()
+  private var ask: Ask?
+  typealias Ask = @MainActor (String, Upload?, Bool) async throws -> String
   private var n = 0
   private var lineId = 0
+  /// The stills of the hand-offs so far: each goes out after the one before it.
+  private var drawn: Task<Void, Never>?
   private var heardAt = Date.distantPast
   /// How the call's Unter-Sessions stand, for the voice (Core/CallStand.swift).
   private var stand: CallStand?
@@ -75,10 +80,10 @@ final class GPTLive {
     return RTCPeerConnectionFactory()
   }()
 
-  /// Starts a conversation. `ask` gets what Alex said since the last hand-off (and one still while his camera
-  /// is on) and returns Jeff's answer. `stand`: where the voice learns how its Unter-Sessions stand. While a call runs
+  /// Starts a conversation. `ask` gets what Alex said since the last hand-off (one still while his camera
+  /// is on, and whether his last sentence goes on) and returns Jeff's answer. `stand`: where the voice learns how its Unter-Sessions stand. While a call runs
   /// nothing happens: it goes on.
-  func start(context: String? = nil, stand source: StandSource? = nil, ask: @escaping @MainActor (String, Upload?) async throws -> String) async {
+  func start(context: String? = nil, stand source: StandSource? = nil, ask: @escaping Ask) async {
     guard !inCall else { return }
     stop()
     closed = false
@@ -88,7 +93,9 @@ final class GPTLive {
     let me = run
     var gone: Bool { closed || run != me }
     AudioUse.shared.liveBegins()
-    phase = .connecting; lines = []; error = nil; muted = false; heard = ""; speaking = false
+    phase = .connecting; lines = []; error = nil; muted = false; speaking = false
+    turn = CallTurn()
+    self.ask = ask
 
     // A dictation still open: its words are kept, the audio session is free before WebRTC takes it.
     await Dictation.shared.release()
@@ -116,7 +123,7 @@ final class GPTLive {
     dc.delegate = bridge
     self.dc = dc
 
-    bridge.onMessage = { [weak self] data in if self?.run == me { self?.event(data, ask: ask) } }
+    bridge.onMessage = { [weak self] data in if self?.run == me { self?.event(data) } }
     bridge.onConnection = { [weak self] st in
       guard let self, !self.closed, self.run == me, self.phase != .ended else { return }
       if st == .failed || st == .disconnected { self.fail("Die Verbindung zu GPT Live ist abgerissen.") }
@@ -149,6 +156,8 @@ final class GPTLive {
   /// Hangs up (or closes the ended view).
   func stop() {
     let wasOpen = !closed
+    if wasOpen, let out = turn.close(Self.ms) { act(out) }
+    ask = nil
     closed = true
     if wasOpen { AudioUse.shared.liveEnds() }
     meter?.cancel(); meter = nil
@@ -214,7 +223,38 @@ final class GPTLive {
     if lines.count > 30 { lines.removeFirst(lines.count - 30) }
   }
 
-  private func event(_ data: Data, ask: @escaping @MainActor (String, Upload?) async throws -> String) {
+  /// What `turn` decided: Alex's words go to Jeff, his answer to the voice.
+  private func act(_ out: CallTurn.Out) {
+    switch out {
+    case .same(let id, let working):
+      n += 1
+      send(["type": working ? "session.thinking.append" : "session.commentary.append", "event_id": "stand_same_\(n)", "delegation_id": id, "content": working ? CallTurn.working : CallTurn.again])
+      stand?.answered("", Self.ms)
+      if !turn.busy, phase == .asking { phase = .listening }
+    case .go(let h):
+      guard let ask else { return }
+      if h.id == nil { stand?.asked(Self.ms); phase = .asking }
+      let me = run
+      // In the order he spoke: an addition never overtakes an order whose picture is not taken yet.
+      let shot = Task { await camera.still() }
+      let before = drawn
+      drawn = Task { _ = await before?.value; _ = await shot.value }
+      Task {
+        await before?.value
+        let answer: String
+        do { answer = try await ask(h.text, await shot.value, h.more) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
+        guard !closed, run == me else { return }
+        n += 1
+        let say = turn.answered(h.key, answer, Self.ms)
+        // At most ~500 tokens go back; the voice summarises anyway. An answer it has got already is not said again.
+        send(["type": say ? "session.commentary.append" : "session.thinking.append", "event_id": "jeff_\(n)", "delegation_id": h.id.map { $0 as Any } ?? NSNull(), "content": say ? String(answer.prefix(1800)) : CallTurn.sameAnswer])
+        stand?.answered(answer, Self.ms)
+        if phase == .asking, !turn.busy { phase = .listening }
+      }
+    }
+  }
+
+  private func event(_ data: Data) {
     guard !closed, let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let type = e["type"] as? String else { return }
     switch type {
     case "session.started":
@@ -226,32 +266,19 @@ final class GPTLive {
       }
     case "session.input_transcript.delta":
       let d = e["delta"] as? String ?? ""
-      heard += d
+      turn.heard(d, Self.ms)
       stand?.heard(d, Self.ms)
       say(.du, d)
     case "session.output_transcript.delta":
       let d = e["delta"] as? String ?? ""
+      turn.spoke(Self.ms)
       stand?.spoke(d, Self.ms)
       say(.jeff, d)
     case "session.delegation.created":
       let id = (e["delegation"] as? [String: Any])?["id"] as? String ?? e["delegation_id"] as? String ?? ""
-      let h = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-      let text = h.isEmpty ? (lines.last { $0.who == .du }?.text ?? "") : h
-      heard = ""
+      // Alex may not have finished: the words go when he has (`turn`, `act`).
       phase = .asking
-      stand?.asked(Self.ms)
-      let me = run
-      Task {
-        let answer: String
-        let still = await camera.still()
-        do { answer = try await ask(text, still) } catch { answer = "Das hat nicht geklappt: \(error.localizedDescription)" }
-        guard !closed, run == me else { return }
-        n += 1
-        // At most ~500 tokens go back; the voice summarises anyway.
-        send(["type": "session.commentary.append", "event_id": "jeff_\(n)", "delegation_id": id, "content": String(answer.prefix(1800))])
-        stand?.answered(answer, Self.ms)
-        if phase == .asking { phase = .listening }
-      }
+      if turn.delegated(id, Self.ms) { stand?.asked(Self.ms) }
     case "session.closed":
       // Its time was up or the line broke: Alex did not hang up.
       let broke = ["expired", "connection_lost"].contains(e["reason"] as? String ?? "")
@@ -312,6 +339,7 @@ final class GPTLive {
     voiceLevel = lift(v)
     if voiceLevel > 0.08 { heardAt = .now; speaking = true }
     else if speaking, Date.now.timeIntervalSince(heardAt) > 0.45 { speaking = false }
+    if let out = turn.tick(Self.ms, mic: micAudio > 0.02) { act(out) }
     if stand != nil, Date.now.timeIntervalSince(standAt) >= 0.25 { lookAtStand() }
   }
 }

@@ -133,6 +133,19 @@ test("hanging up: a finished order still goes, half a sentence never", () => {
   }
 });
 
+test("a delegation that never gets words sends nothing: not the last order again", () => {
+  const c = call();
+  c.say("Schreib Daniel.");
+  c.t.delegated("d1", c.now);
+  c.run(1000);
+  c.t.answered(c.went[0].key, "Ist raus.", c.now);
+  c.t.delegated("d2", c.now);
+  c.run(5000);
+  assert.equal(c.went.length, 1);
+  assert.deepEqual(c.same, ["d2"]);
+  assert.equal(c.t.busy, false);
+});
+
 test("a delegation without words: the late ones are waited for", () => {
   const c = call();
   c.t.delegated("d", c.now);
