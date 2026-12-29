@@ -1291,7 +1291,7 @@ Finder files stay as they are. New rows of this kind get `dragProps(...)`. Not o
   place; it goes while Alex writes.
 
 **Seitenleiste** (`Views/Side.swift`): the menu button, "Sessions" or a swipe from the left edge; 85 % of the width, at most
-360 pt, the page moves aside under a veil (tap, swipe left or VoiceOver's escape close it). Jeffs Chat, Mail, Kalender;
+360 pt, the page moves aside under a veil (tap, swipe left or VoiceOver's escape close it). Jeffs Chat, Kalender;
 right under them, in sight without scrolling, the **Bereiche** (Alex, 29 Dec: "wie kommen wir zu den Bereichen/Projekten?"): the
 name opens the Bereich, its own arrow (44 pt) folds its projects out under it, kept per device; a project opens its coordinator,
 one without its page (as in the web). On the right the count of open sessions, or a dot and number in `--st-need` when something
@@ -1312,11 +1312,11 @@ only in `ios/Jeff/Design/Theme.swift`, the shared chrome in `ios/Jeff/Design/Chr
     page has no bubble. Nothing on the right but the page's own button (the ghost, a project's "…"): no bell, no Kalender,
     no face. In a project a round glass back button takes the menu's place. A Bereich tints a soft glow from the top. The
     head stops growing at `.xxLarge`.
-  - **Navigation.** At the foot Jeff, Eingang and Buzz straight on the page: no capsule, glass, line or shadow (Alex, 29 Dec:
+  - **Navigation.** At the foot Jeff, Eingang, Buzz and Mail (Alex, 29 Dec) straight on the page: no capsule, glass, line or shadow (Alex, 29 Dec:
     "Pille nur aufs ausgewählte Ding und der Rest sitzt seamless unten drinne"). Only the chosen symbol is filled and stands on
-    a flat neutral pill (69 × 45, `T.chip`); steps of 104 pt, the whole step is the hit area. **Jeff is always his whole figure**
+    a flat neutral pill (69 × 45, `T.chip`); even steps, at most 104 pt, the whole step is the hit area (at least 44 × 44). **Jeff is always his whole figure**
     (`JeffFace`), chosen or not, light and dark, never an outline or grey (Alex, 29 Dec: "jeff nicht schwarz weiß machen"); only the
-    pill says that he is chosen. `NavBar.shown` lists the tabs: Mail (3) can join as a fourth, the steps then get narrower. A blue dot on Eingang while
+    pill says that he is chosen. `NavBar.shown` lists the tabs. A blue dot on Eingang while
     something waits (VoiceOver: "Eingang, etwas wartet"). The page fades into the ground under it. 30 pt to the bottom edge
     over the home indicator, 8 on a phone with a home button. A tap on Jeff leads back to where he stood; the next to the start page.
   - **No second plus** (Alex, 29 Dec). What it did: Neue Session = the field or the Seitenleiste's black button; Neuer Voice

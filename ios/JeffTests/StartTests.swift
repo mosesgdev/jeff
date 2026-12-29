@@ -237,7 +237,7 @@ import XCTest
     let w = try await open()
     _ = try await see("Heute steht nichts an", w); _ = try await see("Guten", w)
     XCTAssertNil(find(w, "Heute steht nichts an").flatMap { _ in find(w, "Sessions") }, "keine Zeilen am leeren Tag")
-    for n in ["Menü", "Wegwerf-Chat", "Hinzufügen", "Diktieren", "Jeff", "Eingang", "Buzz"] { _ = try await see(n, w) }
+    for n in ["Menü", "Wegwerf-Chat", "Hinzufügen", "Diktieren", "Jeff", "Eingang", "Buzz", "Mail"] { _ = try await see(n, w) }
     try snap(w, "leer")
   }
 
@@ -253,7 +253,7 @@ import XCTest
     try await tap("Blau", w)
     XCTAssertEqual(srv.sent("/w1/answer").last?["text"] as? String, "Nimm Blau", "die Antwort der Option geht an die Session")
     try await tap("Sessions", w)
-    for n in ["Mail", "Kalender", "Jeffs Chat", "Läuft gerade", "Kind davon", "2 weitere neue", "Ohne Bereich", "Projekte in Muster App aufklappen", "Profil und Einstellungen", "Neue Session"] { _ = try await see(n, w) }
+    for n in ["Kalender", "Jeffs Chat", "Läuft gerade", "Kind davon", "2 weitere neue", "Ohne Bereich", "Projekte in Muster App aufklappen", "Profil und Einstellungen", "Neue Session"] { _ = try await see(n, w) }
     try snap(w, "leiste")
     try await tap("2 weitere neue", w); _ = try await see("Neu 6", w)
     try await tap("Menü schließen", w)
@@ -302,8 +302,12 @@ import XCTest
     try snap(w, "projekt")
     try await tap("Zurück", w); try await tap("Menü", w); try await tap("Muster App", w)
     XCTAssertEqual(field(w)?.accessibilityLabel, "Neue Session in Muster App", "der Name öffnet den Bereich")
-    try await tap("Menü", w); try await tap("Mail", w)
-    XCTAssertFalse(try sideIsOut(w)); XCTAssertNil(find(w, "Hinzufügen")); try snap(w, "mail")
+    try await tap("Menü", w)
+    let side = try await see("Kalender", w).accessibilityFrame.maxX
+    XCTAssertFalse(find(w, "Mail").map { $0.accessibilityFrame.midX < side } ?? false, "Mail steht unten, nicht in der Leiste")
+    try await tap("Menü schließen", w); try await tap("Mail", w)
+    let m = try await see("Mail", w); XCTAssertTrue(m.accessibilityTraits.contains(.selected) || find(w, "Für dich") != nil, "Mail ist offen")
+    XCTAssertNil(find(w, "Hinzufügen")); try snap(w, "mail")
   }
   private func sideIsOut(_ w: UIWindow) throws -> Bool { find(w, "Menü schließen") != nil }
 
@@ -314,23 +318,25 @@ import XCTest
       return try XCTUnwrap(r.uiImage?.pngData())
     }
     for s in [ColorScheme.light, .dark] {
-      XCTAssertEqual(try px(0, true, s), try px(0, false, s)); XCTAssertNotEqual(try px(1, true, s), try px(1, false, s)); XCTAssertNotEqual(try px(2, true, s), try px(2, false, s))
+      XCTAssertEqual(try px(0, true, s), try px(0, false, s)); XCTAssertNotEqual(try px(1, true, s), try px(1, false, s)); XCTAssertNotEqual(try px(2, true, s), try px(2, false, s)); XCTAssertNotEqual(try px(3, true, s), try px(3, false, s))
     }
     XCTAssertNotEqual(try px(0, false, .light), try px(0, false, .dark), "im Dunkeln seine dunkle Fassung")
   }
 
-  /// Three or four symbols (Mail) stand in the navigation without any change to it, also on the narrowest phone.
+  /// Jeff, Eingang, Buzz, Mail in this order and evenly, also on the narrowest phone; three would stand as well.
   func testTheNavigationHoldsThreeOrFour() async throws {
     try tree(true); defer { try? tree(false) }
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    XCTAssertEqual(NavBar.shown.map { NavBar.names[$0] }, ["Jeff", "Eingang", "Buzz", "Mail"])
     for (tabs, width) in [([0, 1, 2], 320.0), ([0, 1, 2, 3], 320), ([0, 1, 2, 3], 402)] {
       let w = UIWindow(windowScene: scene); w.frame = CGRect(x: 0, y: 0, width: width, height: 200)
       w.rootViewController = UIHostingController(rootView: NavBar(tabs: tabs).environment(store).environment(AppNav())); w.makeKeyAndVisible(); defer { w.isHidden = true }
-      var last: CGFloat = 0
+      var last: CGFloat = 0, mids: [CGFloat] = []
       for t in tabs {
         let f = try await see(NavBar.names[t], w).accessibilityFrame
-        XCTAssertGreaterThanOrEqual(f.width, 44); XCTAssertGreaterThanOrEqual(f.height, 44); XCTAssertGreaterThanOrEqual(f.minX, last - 0.5, "nichts liegt übereinander"); last = f.maxX
+        XCTAssertGreaterThanOrEqual(f.width, 44); XCTAssertGreaterThanOrEqual(f.height, 44); XCTAssertGreaterThanOrEqual(f.minX, last - 0.5, "nichts liegt übereinander"); last = f.maxX; mids.append(f.midX)
       }
+      let steps = zip(mids, mids.dropFirst()).map { $1 - $0 }; XCTAssertEqual(steps.max()!, steps.min()!, accuracy: 1, "gleichmäßig verteilt")
       XCTAssertLessThanOrEqual(last, width + 0.5); try snap(w, "nav-\(tabs.count)-\(Int(width))")
     }
   }
@@ -338,8 +344,7 @@ import XCTest
   func testNoFieldInTheOtherTabs() async throws {
     try XCTSkipIf(pad, "iPhone"); try tree(true); defer { try? tree(false) }
     let w = try await open()
-    for n in ["Eingang", "Buzz"] { try await tap(n, w); XCTAssertNil(find(w, "Hinzufügen"), n); XCTAssertNil(find(w, "Diktieren"), n) }
-    try await tap("Menü", w); try await tap("Mail", w); XCTAssertNil(find(w, "Hinzufügen"), "Mail")
+    for n in ["Eingang", "Buzz", "Mail"] { try await tap(n, w); XCTAssertNil(find(w, "Hinzufügen"), n); XCTAssertNil(find(w, "Diktieren"), n) }
   }
 
   /// At rest one line; with the cursor it opens, grows with the words and stands right over the keyboard, without the

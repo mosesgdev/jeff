@@ -152,8 +152,8 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   notices at the same time. `DESIGN.md` §12 "iPad".
 - **iPhone, one simple start page (Alex, 29 Dec: "muss viel simpler werden", like Claude).** The first tab greets Alex, shows at
   most one thing that counts now (Braucht dich before Termin before Zusage), one line "Heute" and one line "Sessions", and Jeff's
-  field at the foot. Only Jeff, Eingang and Buzz stand in the navigation. Everything else is in the Seitenleiste (Jeffs Chat,
-  Mail, Kalender, then the Bereiche with their projects and coordinators, the sessions, search, Profil) or in the field's plus (files, Bereich,
+  field at the foot. Only Jeff, Eingang, Buzz and Mail stand in the navigation. Everything else is in the Seitenleiste (Jeffs Chat,
+  Kalender, then the Bereiche with their projects and coordinators, the sessions, search, Profil) or in the field's plus (files, Bereich,
   commands, voice). Zusagen, Termine, Fokuszeit and "Wie war dein Tag?" are behind "Heute", by the web's rules
   (`Core/Tag.swift` = `web/src/lib/heute.ts`; change both together). The iPad's tab "Jeff" is the same page. `DESIGN.md` §12.
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not

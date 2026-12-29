@@ -214,9 +214,9 @@ struct AreaGlow: View {
 
 /// The places at the foot, straight on the page. Only the chosen symbol is filled and stands on a flat pill.
 struct NavBar: View {
-  /// Which tabs stand here, by AppNav's numbers. Mail (3) can join: three and four share the width by themselves.
+  /// Which tabs stand here, by AppNav's numbers (Mail since Alex, 29 Dec); they share the width by themselves.
   var tabs = Self.shown
-  static let shown = [0, 1, 2]
+  static let shown = [0, 1, 2, 3]
   @Environment(Store.self) private var store
   @Environment(AppNav.self) private var nav
   @Environment(\.accessibilityReduceMotion) private var still

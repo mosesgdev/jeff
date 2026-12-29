@@ -1,5 +1,5 @@
 // The Seitenleiste (DESIGN.md §12 "Seitenleiste"; Alex, 29 Dec): the way to everything that is not on the start page.
-// Jeff's chat, Mail and Kalender on top, right under them the Bereiche with their projects, then what waits, runs and is new,
+// Jeff's chat and Kalender on top, right under them the Bereiche with their projects, then what waits, runs and is new,
 // and what is seen, older or hidden behind one line each. At its foot Alex's face (settings), the search and a new session.
 import SwiftUI
 
@@ -103,7 +103,6 @@ struct SideMenu: View {
 
   @ViewBuilder private var places: some View {
     row("Jeffs Chat", icon: "bubble.left") { nav.ask() }
-    row("Mail", icon: "envelope", on: nav.tab == 3) { nav.tapTab(3) }
     row("Kalender", icon: "calendar") { nav.side = false; nav.calendar = true }
   }
 
