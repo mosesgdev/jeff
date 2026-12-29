@@ -1,6 +1,7 @@
 // The session's head in the real layout (navbar, list, session, Nebenbereich) with made-up data (the repo is public)
 // for web/test/kopf.browser.test.ts. What is in the head comes from the URL:
 //   ?color=0 (no Bereich colour, e.g. from the Eingang)  &run=1 (läuft)  &auto=0 (no automatic project)
+//   &call=1 (started as a call: the phone before the title)
 //   &title=kurz  &srv=2 &wait=1 (servers and watchers left running)  &dark=1
 //   &need=3 (that many wait in the list: the number on "Liste zeigen")
 //   &btw=1 (a side question beside the session, its tab in the Nebenbereich)  &long=1 (transcripts taller than the window)
@@ -49,6 +50,7 @@ const S = ses({
   area: "app",
   title: q.get("title") === "kurz" ? "Test" : "Fix broken feature im Kopf der Session, der neben dem Browser steht",
   state: q.get("run") === "1" ? "running" : "replied",
+  ...(q.has("call") ? { call: true } : {}),
   ...(q.get("auto") === "0" ? {} : { project: "fein", projectAuto: true }),
   ...(q.get("area") === "auto" ? { areaAuto: true } : {}),
   ...(q.has("ask") || q.has("hidden") ? { area: null, project: null, projectAuto: false } : {}),

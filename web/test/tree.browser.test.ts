@@ -129,3 +129,19 @@ for (const [name, n, scroll] of [["a short list", 0, 0], ["a long one at its top
     assert.deepEqual(await page.evaluate(() => { const t = document.querySelector<HTMLElement>(".st-tree")!; return [t.style.paddingTop, t.style.paddingBottom]; }), ["", ""], "no room held open");
     await page.close();
   });
+
+test("a call: the phone before its title, its Unter-Sessions indented under it from any place; one from a call elsewhere stands alone", async () => {
+  const page = await setup();
+  await call(page, "open", "s9", "7-anruf");
+  const rows = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".st .st-row")].map((r) => ({ id: r.dataset.id!, kid: "kid" in r.dataset, call: r.querySelector('[role="img"][aria-label="Anruf"]') != null })));
+  const ids = rows.map((r) => r.id);
+  assert.equal(ids.length, new Set(ids).size, "no line twice");
+  const at = ids.indexOf("s9");
+  assert.deepEqual(rows.slice(at, at + 3), [{ id: "s9", kid: false, call: true }, { id: "c1", kid: true, call: false }, { id: "c2", kid: true, call: false }]);
+  assert.deepEqual(rows.find((r) => r.id === "c3"), { id: "c3", kid: false, call: false });
+  assert.ok(!ids.includes("s90"));
+  assert.deepEqual(rows.filter((r) => r.call).map((r) => r.id), ["s9"]);
+  const box = await page.evaluate(() => { const r = document.querySelector('.st-row[data-id="s9"]')!; const c = r.querySelector(".rd-call")!.getBoundingClientRect(); const t = r.querySelector(".st-t")!.getBoundingClientRect(); return { w: c.width, mid: Math.abs(c.top + c.height / 2 - t.top - t.height / 2), before: c.right <= t.left }; });
+  assert.ok(box.w >= 11 && box.mid <= 1 && box.before, JSON.stringify(box));
+  await page.close();
+});

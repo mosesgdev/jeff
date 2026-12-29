@@ -249,3 +249,16 @@ test("its Unter-Sessions keep their own place; Meetings sees the call as before"
   assert.equal(isTalk(rec(id) as any, 2), isTalk({ ...rec(id), call: undefined } as any, 2));
   assert.ok(!readFileSync(new URL("../meetings/talk.ts", import.meta.url), "utf8").includes(".call"));
 });
+
+test("old calls: only the phone's own line behind the context mark or voiceFrom proves one", async () => {
+  const { callProof } = await import("../sessions/callProof.ts");
+  const { placeHint } = await import("../../web/src/lib/place.ts");
+  const { withOrigin } = await import("../../web/src/lib/voiceOrigin.ts");
+  const hint = placeHint({ page: "Jeff", project: null, session: null } as any)!;
+  const h = { harness: "hermes" } as any;
+  assert.ok(callProof(h, withOrigin("Hallo", hint)));
+  assert.ok(callProof({ ...h, voiceFrom: "hermes~a" }, "Hallo"));
+  assert.equal(callProof(h, `Was heißt das? ${hint}`), null);
+  assert.equal(callProof({ ...h, voice: 9 }, "Gespräch mit Jeff"), null);
+  assert.equal(callProof({ ...h, parent: "hermes~a" }, withOrigin("Hallo", hint)), null);
+});

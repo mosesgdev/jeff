@@ -138,3 +138,24 @@ test("a project's rows: running first (the page shows PROJECT_ROWS of them), the
   assert.deepEqual(m.counts, { need: 1, run: 4, neu: 1 });
   assert.equal(m.need.length, 1, "what waits stays whole under Braucht dich");
 });
+
+test("a call's Unter-Sessions: under it on the Bereich page, rows of their own in their project's view and in another Bereich", () => {
+  const P = [proj("ui"), proj("t3")];
+  const call = ses({ project: "ui", call: true, state: "running" });
+  const near = ses({ parent: call.id, project: "t3", state: "running" });
+  const doneKid = ses({ parent: call.id, project: "t3", state: "replied", seenAt: NOW });
+  const far = ses({ parent: call.id, area: "b", state: "running" });
+  const all = [call, near, doneKid, far];
+  const page = bereichModel(all, "a", P, NOW);
+  assert.deepEqual(page.open.map((g) => g.p.id), ["ui"]);
+  assert.deepEqual(new Set(page.open[0].rows[0].kids.map((k) => k.id)), new Set([near.id, far.id]));
+  assert.equal(page.open[0].rows[0].more, 1);
+  assert.equal(shown(page).length, new Set(shown(page)).size);
+  // Its own project's view: a list of its own, so nothing is missing there.
+  const t3 = bereichModel(all, "a", P, NOW, "t3");
+  assert.deepEqual(t3.open.find((g) => g.p.id === "t3")!.rows.map((r) => r.s.id), [near.id]);
+  assert.ok(t3.fertig.some((s) => s.id === doneKid.id));
+  // The call's project still has them all under the call.
+  assert.deepEqual(new Set(bereichModel(all, "a", P, NOW, "ui").open.find((g) => g.p.id === "ui")!.rows.flatMap((r) => [r.s.id, ...r.kids.map((k) => k.id)])), new Set([call.id, near.id, far.id]));
+  assert.deepEqual(bereichModel(all, "b", [], NOW).loose.map((r) => r.s.id), [far.id]);
+});

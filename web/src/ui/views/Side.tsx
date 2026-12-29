@@ -23,7 +23,7 @@ import type { T3Item, T3Summary, T3Work } from "../../lib/t3.ts";
 import type { Session } from "../../lib/sessions.ts";
 import type { Item } from "../eingang/model.ts";
 import { info } from "../eingang/store.ts";
-import { cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
+import { CallMark, cx, Dot, Icon, JeffAvatar, Logo, Spinner, type IconName, type JeffMode } from "../ui.tsx";
 import { AskField, flatItems, useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 
 const hhmm = (ms: number) => deFormat(ms, { hour: "2-digit", minute: "2-digit" });
@@ -374,6 +374,7 @@ export function KontextSide({ area, areaName, project, need, onItem, onEingang, 
                 <span className="rd-sc-ico">
                   <Glyph kind={kindOf(s)} />
                 </span>
+                <CallMark s={s} size={12} />
                 <span className="rd-tr rd-sp">{s.title}</span>
                 <span className="rd-mono rd-sc-t">{since(activeOf(s))}</span>
               </button>
@@ -891,6 +892,7 @@ export function SessionSide({ agent, mode, state, team, servers, files, earlier,
           render={(s) => (
             <button key={s.id} type="button" className="rd-sc-row" {...dragProps(sessionRef(s, s.title))} onClick={() => onSession(s.id)}>
               {s.state === "running" ? <Spinner /> : <Dot kind={s.state === "waiting" || s.state === "replied" ? "b" : undefined} />}
+              <CallMark s={s} size={12} />
               <span className="rd-tr rd-sp">{s.title}</span>
               <span className="rd-mono rd-sc-t">{new Date(s.updatedAt).toDateString() === new Date().toDateString() ? hhmm(s.updatedAt) : shortDate(s.updatedAt)}</span>
             </button>

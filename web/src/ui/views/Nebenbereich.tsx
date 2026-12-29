@@ -8,7 +8,7 @@ import { cleanPreview } from "../../lib/preview.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { ownKind } from "../../lib/homeStatus.ts";
 import { answerSession, sendToSession, type Session } from "../../lib/sessions.ts";
-import { Icon, cx } from "../ui.tsx";
+import { CallMark, Icon, cx } from "../ui.tsx";
 import { Glyph } from "./SessionTree.tsx";
 import { since } from "./Bereich.tsx";
 
@@ -19,7 +19,7 @@ export const kidsOf = (id: string, all: Session[]) => all.filter((x) => ((x.pare
 export const busyOf = (kids: Session[]) => kids.filter((k) => ["need", "run"].includes(ownKind(k).k)).length;
 
 const WORD: Record<Session["state"], string> = { idle: "bereit", running: "läuft", waiting: "wartet auf dich", replied: "hat geantwortet", done: "fertig", failed: "hängt fest" };
-const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : s.voiceFrom ? "Sprachgespräch" : "Hermes");
+const runner = (s: Session) => (s.harness.startsWith("t3") ? "T3" : s.voiceFrom && !s.call ? "Sprachgespräch" : "Hermes");
 
 export function UnterSessions({ kids, onSession, onBtw }: { kids: Session[]; onSession: (id: string) => void; onBtw: (id: string) => void }) {
   // The one that needs Alex or runs comes first into view, else the newest.
@@ -41,6 +41,7 @@ export function UnterSessions({ kids, onSession, onBtw }: { kids: Session[]; onS
           <button key={k.id} type="button" role="option" aria-selected={k.id === sel} data-unter data-id={k.id} className={cx("nb-kid", k.id === sel && "on")} {...dragProps(sessionRef(k, btwTitle(k).title))} onClick={() => setSel(k.id)} onDoubleClick={() => (k.side ? onBtw(k.id) : onSession(k.id))}>
             <Glyph kind={ownKind(k)} />
             <span className={"st-run " + (runner(k) === "T3" ? "t3" : "hermes")}>{k.side ? "btw" : runner(k)}</span>
+            <CallMark s={k} size={12} />
             <span className="nb-t">{btwTitle(k).title}</span>
             <span className="nb-time">{since(activeOf(k))}</span>
           </button>

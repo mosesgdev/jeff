@@ -12,7 +12,7 @@ import { info } from "../eingang/store.ts";
 import type { AreaLook } from "../areas.ts";
 import { Bar } from "../Bar.tsx";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
-import { Button, Composer, Icon, IconButton, JeffAvatar, Swatch, cx } from "../ui.tsx";
+import { Button, CallMark, Composer, Icon, IconButton, JeffAvatar, Swatch, cx } from "../ui.tsx";
 import { activeOf, isT3, since } from "./Bereich.tsx";
 import { Glyph } from "./SessionTree.tsx";
 import { SessionView } from "./Session.tsx";
@@ -120,6 +120,7 @@ export function CoordSide({ area, project, sessions, kontext, onSession, menuOf,
         <span className="rd-cs-txt">
           <span className={cx("rd-cs-t", kind.k === "neu" && "strong")}>
             {isT3(s) && <span className="st-run t3">T3</span>}
+            <CallMark s={s} size={12} />
             <span className="rd-tr">{s.title}</span>
           </span>
           {line && <span className="rd-cs-l">{line}</span>}

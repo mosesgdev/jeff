@@ -2,7 +2,7 @@
 // orchestrator rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SEEN_MAX_MS, batchWorkersOf, chatActivity, heldInBackground, homeGroups, kindOf, needRows, ownKind, rank, totals, visibleRows, waitersOf, wordOf } from "./homeStatus.ts";
+import { SEEN_MAX_MS, batchWorkersOf, chatActivity, heldInBackground, homeGroups, kindOf, needRows, nestedIn, ownKind, rank, totals, visibleRows, waitersOf, wordOf } from "./homeStatus.ts";
 import type { Session } from "./sessions.ts";
 
 const NOW = 1_800_000_000_000;
@@ -184,8 +184,36 @@ test("Braucht dich: over every project, the waiting Unter-Session instead of its
   ];
   const all = [p, own, kid, ...others];
   assert.deepEqual(needRows(all, "jeff", NOW).map((r) => [r.s.id, r.top.id, wordOf(r.kind)]), [["k", "p", "Braucht dich"], ["o", "o", "Braucht dich"]], "the Unter-Session counts where its Haupt-Session sits");
-  assert.deepEqual(needRows(all, "immo", NOW), []);
+  assert.deepEqual(needRows(all, "immo", NOW).map((r) => [r.s.id, r.top.id]), [["k", "k"]], "and in its own Bereich, where its Haupt-Session is not listed (Alex, 29 Dec)");
   assert.deepEqual(needRows([...all, ses({ id: "i", area: "immo", state: "failed", activeAt: NOW - 3 })], null, NOW).map((r) => r.s.id), ["k", "o", "i"], "Jeff's own page: every Bereich, a fresh failure too");
   assert.deepEqual(needRows([{ ...p, state: "waiting", activeAt: NOW - 5 }, kid], null, NOW).map((r) => r.s.id), ["k", "p"], "both wait: both stand there");
   assert.deepEqual(needRows([ses({ id: "c", state: "waiting", parent: "p", branch: true }), p], null, NOW).map((r) => r.top.id), ["c"], "a /branch copy is a session of its own");
+});
+
+test("a call and its Unter-Sessions in other places: under it where both are listed, a row of its own elsewhere, never twice, never gone", () => {
+  const call = ses({ area: "jeff", project: "ui", call: true, state: "running" });
+  const same = ses({ parent: call.id, area: "jeff", project: "ui", state: "running" });
+  const proj = ses({ parent: call.id, area: "jeff", project: "t3", state: "running" });
+  const far = ses({ parent: call.id, area: "immo", state: "running" });
+  const side = ses({ parent: call.id, area: "jeff", side: true, state: "running" });
+  const copy = ses({ parent: call.id, area: "jeff", branch: true, state: "running" });
+  const all = [call, same, proj, far, side, copy];
+  const under = (holds?: (s: Session) => boolean) => all.filter(nestedIn(all, holds)).map((s) => s.id);
+  assert.deepEqual(under(), [same.id, proj.id, far.id, side.id], "Jeff's page: everything under the call");
+  assert.deepEqual(under((p) => p.area === "immo"), [side.id], "the other Bereich: a row of its own");
+  assert.deepEqual(under((p) => p.project === "t3"), [side.id]);
+  const groups = homeGroups(all, AREAS, NOW);
+  const shown = groups.flatMap((g) => g.rows.flatMap((r) => [r.s.id, ...r.kids.map((k) => k.id)]));
+  assert.equal(shown.length, new Set(shown).size);
+  assert.deepEqual(new Set(shown), new Set(all.map((s) => s.id)));
+  assert.deepEqual(groups.map((g) => g.id), ["jeff"]);
+});
+
+test("Braucht dich in one Bereich: a child whose Haupt-Session is in another one waits for itself", () => {
+  const call = ses({ area: "jeff", call: true });
+  const kid = ses({ parent: call.id, area: "immo", state: "waiting" });
+  const bad = ses({ parent: call.id, area: "immo", state: "failed", stateAt: NOW });
+  assert.deepEqual(needRows([call, kid, bad], "immo", NOW).map((r) => [r.s.id, r.top.id]).sort(), [[kid.id, kid.id], [bad.id, bad.id]].sort());
+  assert.deepEqual(needRows([call, kid, bad], "jeff", NOW).map((r) => [r.s.id, r.top.id]), [[kid.id, call.id]]);
+  assert.deepEqual(needRows([call, kid, bad], null, NOW).map((r) => r.s.id), [kid.id]);
 });

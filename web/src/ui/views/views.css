@@ -2286,6 +2286,12 @@ body.shell-mac .rd .rd-pane-h :is(button, a, input, label) {
 .rd .rd-pane.is-btw {
   min-width: 340px;
 }
+.rd .rd-call {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--ink3);
+}
 .rd .rd-btw-tag {
   flex: none;
   font-family: var(--f-mono);

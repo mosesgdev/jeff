@@ -5,6 +5,7 @@
 //   &save=slow | fail (how saving the settings goes)   &side=off (the other pages' switch off, jeff.side.off=1)
 //   &links=1 (the coordinator's last answer carries a ::browser card, an ::artifact card and a link in the text, and the
 //   Mac app's shell is there, so the Browser section exists; what it opened stands in window.tabs)
+//   &calls=1 (some sessions are calls, with Unter-Sessions in other projects and another Bereich)
 //   &coordoff=1 (the coordinator's column closed by its own choice)   &slowpage=1 (the project's page takes 2 s)
 // ("einstellungen": the project's settings; "koordinator": its coordinator's conversation with running and waiting
 // sessions beside it; "koordinator-leer": switched on, before the first message)
@@ -108,6 +109,18 @@ if (AREA === "app") {
     ses({ title: "Icon als Kanal-Symbol", state: "done", closedAt: NOW - 2 * 3600_000, stateAt: NOW - 2 * 3600_000 }),
     ...Array.from({ length: 9 }, (_, i) => ses({ title: `Kleinigkeit ${i + 1}`, state: "done", closedAt: NOW - (i + 3) * 3600_000, stateAt: NOW - (i + 3) * 3600_000 })),
   );
+  if (q.has("calls")) {
+    // Calls: one without a project (long title), its Unter-Sessions in two projects; one that waits; an answered one; a finished one.
+    const c = ses({ id: "hermes~anruf", title: "Anruf: Reihenfolge der Karten, Schatten im Dunkelmodus und was sonst noch bis Freitag fertig werden soll", call: true, state: "running", stateAt: NOW - 20_000, preview: "Verteilt die Aufgaben" });
+    sessions.push(
+      c,
+      ses({ ...t3, id: "hermes~vom-anruf", title: "Vom Anruf: Fehlerliste sortieren", parent: c.id, project: "fehler", state: "running", stateAt: NOW - 40_000 }),
+      ses({ title: "Vom Anruf: Texte im Büro ablegen", parent: c.id, area: "buero", state: "running", stateAt: NOW - 50_000 }),
+      ses({ title: "Anruf: Welche Farbe für Hinweise?", call: true, project: "fehler", state: "replied", stateAt: NOW - 2 * MIN, seenAt: 0, ask: { question: "Blau oder Grau?", options: [{ label: "Blau" }, { label: "Grau" }] }, preview: "Blau oder Grau?" }),
+      ses({ title: "Anruf: Übersicht für den Montag", call: true, project: "fehler", state: "replied", stateAt: NOW - 5 * MIN, seenAt: 0, preview: "Die Übersicht liegt bereit." }),
+      ses({ title: "Anruf: Kurze Rückfrage", call: true, state: "done", closedAt: NOW - 11 * MIN, stateAt: NOW - 11 * MIN }),
+    );
+  }
   if (V === "koordinator") {
     // The coordinator's conversation, its children (the running popover fix, the waiting decision, a finished one).
     sessions.push(ses({ id: "hermes~koordinator", native: "koordinator-1", title: "Koordinator Fehler", titleSource: "user", coordinator: "fehler", project: "fehler", state: "replied", stateAt: NOW - 1 * MIN, seenAt: NOW } as Partial<Session>));

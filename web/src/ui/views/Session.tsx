@@ -19,7 +19,7 @@ import { info } from "../eingang/store.ts";
 import { ChatContent, ChatItem, ChatScroll, type ChatScrollApi } from "./chat/Scroller.tsx";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
-import { Button, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, cx, useLeaving, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
+import { Button, CallMark, Composer, StatusLabel, StatusMark, Icon, IconButton, JeffAvatar, Logo, Swatch, cx, useLeaving, type JeffMode, type RowState, type SlashCommand } from "../ui.tsx";
 import { Ask } from "./chat/Ask.tsx";
 import { DocContext, JumpContext, MediaSrcContext, RunContext, ZoomImg, type DocRef, type Jump, type RunTarget } from "./chat/Rich.tsx";
 import { ChatEpochContext, WidgetSendContext } from "./chat/Widget.tsx";
@@ -733,6 +733,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           {(!narrow || !back.color) && <span className="rd-tr">{back.name}</span>}
         </button>
         <span className="rd-bar-fix rd-i4">/</span>
+        <CallMark s={s} size={14} tip />
         <span ref={titleEl} className="rd-bar-text rd-ses-t" data-tip={titleCut ? (s?.title ?? undefined) : undefined}>
           {s?.title ?? "Session"}
         </span>
@@ -1301,8 +1302,9 @@ function Family({ s, all, onSession }: { s: Session; all: Session[]; onSession?:
           {label} · {FAMILY_STATE[x.state]}
           {x.note ? ` · ${x.note}` : ""}
         </span>
-        <span className="rd-tr" style={{ fontSize: 14 }}>
-          {x.title}
+        <span className="rd-row" style={{ fontSize: 14, gap: "var(--s1)", minWidth: 0 }}>
+          <CallMark s={x} />
+          <span className="rd-tr">{x.title}</span>
         </span>
       </span>
       <Icon name="right" size={14} />

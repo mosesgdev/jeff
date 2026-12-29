@@ -19,7 +19,7 @@
 // "N erledigt") keeps its line, so Alex sees where he is; Wieder öffnen brings a line back at once.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useHeldOrder, useOpenedOff } from "../../lib/stableOrder.ts";
-import { kindOf, needRows, ownKind, rank, wordOf, type HomeKind, type NeedRow } from "../../lib/homeStatus.ts";
+import { kindOf, needRows, nestedIn, ownKind, rank, wordOf, type HomeKind, type NeedRow } from "../../lib/homeStatus.ts";
 import { useFading, useSteady } from "../../lib/steady.ts";
 import { activeOf, btwTitle } from "../../lib/sessionOrder.ts";
 import { projectColor } from "../../lib/projectColor.ts";
@@ -29,7 +29,7 @@ import type { Session } from "../../lib/sessions.ts";
 import type { AreaLook } from "../areas.ts";
 import { ServerTag } from "./ServerBadge.tsx";
 import { Clip } from "../Clip.tsx";
-import { Icon, Spinner, Swatch, cx } from "../ui.tsx";
+import { CallMark, Icon, Spinner, Swatch, cx } from "../ui.tsx";
 
 /** The status glyph in front of a session; an open decision also gets its word at the end. */
 export function Glyph({ kind }: { kind: HomeKind }) {
@@ -59,6 +59,7 @@ function Need({ rows, areas, scope, onOpen, onMenu, tip }: { rows: { item: NeedR
         return (
           <button key={s.id} type="button" className={cx("sn-row", out && "out")} data-need={s.id} inert={out} {...dragProps(sessionRef(s, t.title))} onClick={() => onOpen(s.id)} onContextMenu={(e) => onMenu(e, s)} title={tip(t.title, activeOf(s))}>
             <Glyph kind={kind} />
+            <CallMark s={s} size={12} />
             <Clip className="sn-t" text={t.title} />
             <span className={"st-word" + (kind.k === "need" ? " " + kind.need : "")}>{wordOf(kind)}</span>
             <Where s={top} areas={areas} scope={scope} />
@@ -85,9 +86,9 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
   const arrange = useHeldOrder(true);
   const now = Date.now();
   const byId = new Map(all.map((s) => [s.id, s]));
-  const nested = (s: Session) => !!s.parent && !s.branch && !!byId.get(s.parent) && !byId.get(s.parent)!.archived;
+  const nested = nestedIn(all, (p) => !scope || p.area === scope);
   const kidsBy = new Map<string, Session[]>();
-  for (const k of all) if (k.parent && !k.branch && !k.archived) kidsBy.set(k.parent, [...(kidsBy.get(k.parent) ?? []), k]);
+  for (const k of all) if (!k.archived && nested(k)) kidsBy.set(k.parent!, [...(kidsBy.get(k.parent!) ?? []), k]);
   const kidsOf = (id: string) => (kidsBy.get(id) ?? []).sort((a, b) => a.createdAt - b.createdAt);
   const top = all.filter((s) => !s.archived && !nested(s));
   const known = new Set(areas.map((a) => a.id));
@@ -126,6 +127,7 @@ export function SessionTree({ all, areas, scope, open, onOpen, onMenu, onNew, ti
           <Glyph kind={kind} />
           {kid && <span className={"st-run " + runner(s).toLowerCase()}>{runner(s)}</span>}
           {t.btw && <span className="rd-btw-tag">btw</span>}
+          <CallMark s={s} size={12} />
           <Clip className="st-t" text={t.title} />
           {kind.k === "need" && <span className={"st-word " + kind.need}>{wordOf(kind)}</span>}
           <ServerTag s={s} />

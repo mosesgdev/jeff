@@ -1433,6 +1433,15 @@ export function sessionRoutes() {
     return { results: backfillTitles(b.plan.filter((x: any) => typeof x?.id === "string" && typeof x.old === "string" && typeof x.title === "string")) };
   });
 
+  /** The one-time mark for old calls (dry run: scripts/backfill-calls.ts): only the mark, no sorting. */
+  route("POST", "/api/sessions/calls/backfill", async (req) => {
+    const { ids } = await req.body();
+    if (!Array.isArray(ids)) throw new HttpError(400, "ids fehlt");
+    const open = ids.map((id) => file.value.sessions[id]).filter((s) => s?.harness === "hermes" && !s.call);
+    for (const s of open) update(s.harness, s.native, { call: true });
+    return { marked: open.length };
+  });
+
   /** Alex renames a session. */
   route("POST", "/api/sessions/:id/title", async (req) => renameSession(req.params.id, need((await req.body()).title, "title")));
 
