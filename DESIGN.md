@@ -133,7 +133,7 @@ side question join it while they exist), one section at a time. Rules:
   as a sheet) and comes back with its tab when the browser closes.
 - **Artefakte, N** (Alex, 29 Dec): a tab of its own while this session has published any, newest first, only its own (not
   its Unter-Sessions'), also without a project or a Bereich. The row and the click are the coordinator's
-  (`ArtifactRow`), without the session's name. No artifacts, no tab.
+  (`ArtifactRow`), without the session's name. No artifacts, no tab. Up to 640px only the chosen tab keeps its word, the others their icon.
 - **The chat stands centred beside the area** (Alex, 28 Dec; replaces "the chat keeps its left edge" of 21 Dec). Beside
   every section (Unter-Sessions, Browser, Terminal, document, side question) messages, status row and composer stand centred
   in their column, all three on the same edges, up to 560px wide; a narrower column they fill with the normal side padding.
