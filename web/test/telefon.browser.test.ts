@@ -264,3 +264,90 @@ test("on a phone: fullscreen, made small it goes on in the bar through the app",
   await bar(p, "eingang");
   await p.close();
 });
+
+const kid = (id: string, title: string, state = "running") => ({ id: `t3~${id}`, harness: "t3", native: id, title, state });
+const kids = (p: Page, list: object[]) => p.evaluate((l) => (window as any).kids(l), list);
+const knows = (p: Page) => live(p, "L.sent.filter((e) => e.type === 'session.thinking.append').map((e) => e.content)") as Promise<string[]>;
+const three = [kid("a", "Navbar umbauen"), kid("b", "Auto-Bereich"), kid("c", "Mockup Kalender")];
+
+test("three Unter-Sessions run: the voice knows their number and titles without asking Jeff", async () => {
+  const p = await open("heute");
+  await start(p);
+  await say(p, "Starte drei Sessions.");
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => e.type === "session.commentary.append"));
+  await kids(p, three);
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => /Navbar umbauen/.test(e.content ?? "")), undefined, { timeout: 6000 });
+  const k = (await knows(p)).at(-1)!;
+  assert.match(k, /3 laufen/);
+  for (const t of three) assert.ok(k.includes(`„${t.title}“: läuft`));
+  assert.deepEqual(await answers(p), ["Erledigt."], "knowing is silent");
+  await p.close();
+});
+
+const said = (p: Page, n: number) => p.waitForFunction((k) => (window as any).live.sent.filter((e: any) => e.type === "session.commentary.append").length === k, n, { timeout: 15_000 });
+async function withThree(p: Page) {
+  await start(p);
+  await say(p, "Starte drei Sessions.");
+  await said(p, 1);
+  await kids(p, three);
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => /3 laufen/.test(e.content ?? "")));
+}
+
+test("one answers, one waits: one message in a pause; Jeff's later answer comes too and counts as read; a refused word ends nothing", async () => {
+  const p = await open("heute");
+  await start(p);
+  assert.match((await knows(p))[0], /Es gibt gerade keine/);
+  await say(p, "Starte drei Sessions.");
+  await said(p, 1);
+  await kids(p, three);
+  await p.waitForFunction(() => (window as any).live.sent.some((e: any) => /3 laufen/.test(e.content ?? "")));
+  // Alex is speaking while it happens.
+  await live(p, `L.emit({ type: "session.input_transcript.delta", delta: "Ich erzähl dir noch " })`);
+  await kids(p, [{ ...three[0], state: "replied" }, { ...three[1], state: "waiting" }]);
+  for (let i = 0; i < 6; i++) await p.waitForTimeout(500), await live(p, `L.emit({ type: "session.input_transcript.delta", delta: "etwas " })`);
+  assert.equal((await answers(p)).length, 1, "not while he speaks");
+  await said(p, 2);
+  assert.equal((await answers(p))[1], "„Auto-Bereich“ wartet auf dich. „Navbar umbauen“ hat geantwortet, geprüft ist das noch nicht.");
+  await p.evaluate(() => (window as any).jeff("Der Navbar-Umbau ist geprüft."));
+  await said(p, 3);
+  assert.equal((await answers(p))[2], "Jeff meldet nach: Der Navbar-Umbau ist geprüft.");
+  await p.waitForFunction(() => (window as any).posts.some((q: any) => /^\/api\/sessions\/hermes~neu\d+\/read$/.test(q.path)));
+  const own = await live(p, "L.sent.filter((e) => /^stand_/.test(e.event_id))");
+  assert.ok(own.every((e: any) => e.delegation_id === null && /^session\.(thinking|commentary)\.append$/.test(e.type)));
+  await live(p, `L.emit({ type: "error", error: { client_event_id: "stand_1", message: "x" } })`);
+  assert.equal(await p.locator(BAR + ".listening").count(), 1);
+  await p.close();
+});
+
+test("hung up meanwhile: nothing more goes out, and the next call is a new one", async () => {
+  const p = await open("heute");
+  await withThree(p);
+  await kids(p, [{ ...three[0], state: "replied" }]);
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  const n = await live(p, "L.sent.length");
+  await p.waitForTimeout(3000);
+  assert.equal(await live(p, "L.sent.length"), n);
+  await start(p);
+  assert.match((await knows(p)).at(-1)!, /Es gibt gerade keine/);
+  assert.equal(await p.getByRole("button", { name: "Gespräch öffnen" }).count(), 0);
+  await p.close();
+});
+
+test("the line breaks: the next call goes on in the same session with its Unter-Sessions", async () => {
+  const p = await open("heute");
+  await withThree(p);
+  await live(p, `L.emit({ type: "error", error: { message: "weg" } })`);
+  await p.waitForSelector(BAR + ".error");
+  await kids(p, [{ ...three[2], state: "replied" }]);
+  // The first try does not get through: the next one still goes on there.
+  await phone(p).click();
+  await p.click(BAR + ' [aria-label="Auflegen"]');
+  await start(p);
+  await p.waitForFunction(() => /2 laufen, 1 hat geantwortet/.test((window as any).live.sent.filter((e: any) => e.type === "session.thinking.append").at(-1)?.content ?? ""));
+  assert.match((await posts(p, "/api/voice/live")).at(-1).context, /dasselbe Gespräch/);
+  await p.waitForFunction(() => (window as any).live.sent.at(-1)?.content === "„Mockup Kalender“ hat geantwortet, geprüft ist das noch nicht.", undefined, { timeout: 10_000 });
+  await say(p, "Und weiter?");
+  await p.waitForFunction(() => (window as any).live.sent.at(-1)?.content === "Erledigt.");
+  assert.equal((await posts(p, "/api/sessions/start")).length, 1, "no second session");
+  await p.close();
+});

@@ -82,6 +82,10 @@ final class WatchCallRelay: @unchecked Sendable {
     task = t
     t.resume()
     t.send(.data(start.data)) { @Sendable _ in }
+    Task { [weak self, actions] in
+      guard let id = await actions.chatSession else { return }
+      self?.tell(session: id, call: start.call)
+    }
     receive(t)
     holdAwake()
     let w = DispatchSource.makeTimerSource(queue: q)
@@ -95,6 +99,15 @@ final class WatchCallRelay: @unchecked Sendable {
     w.resume()
     watchdog = w
     watchLog.notice("call \(start.call) open")
+  }
+
+  /// The server learns which session the call asks in: the voice hears from it how the Unter-Sessions stand.
+  private func tell(session id: String, call: UInt32) {
+    let body = (try? JSONSerialization.data(withJSONObject: ["id": id])) ?? Data()
+    q.async { [self] in
+      guard self.call == call, let task else { return }
+      task.send(.data(CallFrame(.session, call: call, payload: body).data)) { @Sendable _ in }
+    }
   }
 
   private func receive(_ t: URLSessionWebSocketTask) {
@@ -125,7 +138,7 @@ final class WatchCallRelay: @unchecked Sendable {
       let call = self.call
       let actions = self.actions
       asks.append(Task.detached { [weak self] in
-        let answer = await actions.delegate(text)
+        let answer = await actions.delegate(text, at: { [weak self] id in self?.tell(session: id, call: call) })
         guard let self, !Task.isCancelled else { return }
         let body = (try? JSONSerialization.data(withJSONObject: ["id": id, "text": answer])) ?? Data()
         self.q.async {

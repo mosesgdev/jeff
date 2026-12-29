@@ -189,7 +189,9 @@ final class WatchSendOnceTests: XCTestCase {
     let server = FakeServer([])
     server.then = [session(["id": "hermes~new", "state": "replied", "stateAt": 2000.0])]
     let a = WatchActions(server: server, now: { 1234 })
-    let said = await a.delegate("Was läuft?", poll: .milliseconds(5))
+    let told = expectation(description: "the call learns its session")
+    let said = await a.delegate("Was läuft?", at: { if $0 == "hermes~new" { told.fulfill() } }, poll: .milliseconds(5))
+    await fulfillment(of: [told], timeout: 1)
     XCTAssertEqual(said, "Drei laufen.")
     XCTAssertEqual(server.posts.first?.path, "/api/sessions/start")
     XCTAssertEqual(server.posts.first?.body["voice"] as? Bool, true)

@@ -148,6 +148,37 @@ describe("reorder", () => {
 });
 
 describe("watch call bridge", () => {
+  test("the iPhone names the session: the voice hears from the server's list how its Unter-Sessions stand", async () => {
+    const at = Date.now() - 60_000;
+    const ses = (id: string, title: string, state: string, parent: string | null) => ({ id, title, state, parent, stateAt: at, updatedAt: at });
+    let list = [ses("hermes~c", "Chat", "running", null), ses("t3~a", "Navbar", "running", "hermes~c"), ses("t3~b", "Mockup", "running", "hermes~c"), ses("t3~x", "Fremd", "running", null)];
+    setup = { sessions: () => list };
+    const p = await phone();
+    await until(() => mock.ws);
+    mock.say({ type: "session.started" });
+    await until(() => p.of(Kind.state).some((f) => f!.payload[0] === State.listening));
+    const of = (t: string) => mock.got.filter((e) => e.type === t);
+    assert.equal(of("session.thinking.append").length, 0, "an app from before names none: as before");
+    p.send(Kind.session, JSON.stringify({ id: "hermes~c" }));
+    await until(() => of("session.thinking.append").length);
+    const k = of("session.thinking.append")[0];
+    assert.equal(k.delegation_id, null);
+    assert.match(k.content, /Insgesamt 2: 2 laufen/);
+    assert.ok(!k.content.includes("Fremd"));
+    list = list.map((s) => (s.id === "t3~a" ? { ...s, state: "replied", stateAt: Date.now() } : s));
+    await until(() => of("session.commentary.append").length, 8000);
+    assert.equal(of("session.commentary.append")[0].content, "„Navbar“ hat geantwortet, geprüft ist das noch nicht.");
+    // A refused word does not end the call, however OpenAI names it.
+    mock.say({ type: "error", error: { client_event_id: "stand_1", message: "x" } });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(p.isClosed(), false);
+    p.send(Kind.hangup);
+    await until(() => p.isClosed());
+    const n = mock.got.length;
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(mock.got.length, n);
+  });
+
   test("starts GPT Live at 16 kHz with Jeff's instructions and passes sound both ways", async () => {
     const p = await phone();
     await until(() => mock.got.length);
