@@ -51,6 +51,10 @@ import XCTest
 @MainActor final class ChatScrollTests: XCTestCase {
   enum Kind: String, CaseIterable { case hermes = "Hermes", t3 = "T3" }
 
+  /// TEST_RUNNER_QUER=1 xcodebuild …: the same on an iPad held sideways.
+  /// (iPadOS does not let a test turn it: the window is as wide as the iPad is high.)
+  static let sideways = ProcessInfo.processInfo.environment["QUER"] == "1"
+
   /// One session page on screen, its server, and what the test does to it.
   @MainActor final class Page {
     let kind: Kind, fake: FakeJeff, store = Store(), w: UIWindow
@@ -62,7 +66,7 @@ import XCTest
       fake = try await FakeJeff()
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       w = UIWindow(windowScene: scene)
-      if let size { w.frame = CGRect(origin: .zero, size: size) }
+      if let size { w.frame.size = size } else if ChatScrollTests.sideways { w.frame.size = CGSize(width: w.frame.height, height: w.frame.width) }
       w.overrideUserInterfaceStyle = .light
       publish()
       store.sessions = [session()]
@@ -75,32 +79,35 @@ import XCTest
       let j: [String: Any] = ["id": "s1", "title": "Abstände", "harness": kind == .t3 ? "t3" : "hermes", "state": running ? "running" : "replied", "updatedAt": 1, "seenAt": 5, "stateAt": running ? 1 : 2]
       return try! JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: j))
     }
+    /// The turn that has steps: the last one, also when another one follows.
+    private var worked: Int?
     private func work(_ i: Int) -> [[String: Any]] {
-      guard i == turns.count - 1 else { return [] }
+      guard i == worked ?? turns.count - 1 else { return [] }
       return (0..<steps).flatMap { k -> [[String: Any]] in
-        [["id": "w\(i).\(k)", "kind": "assistant", "text": "Zwischenstand \(k): die Abstände der Karten folgen jetzt der Skala, als Nächstes kommen die Listen und danach der Kopf.", "at": 1000 + k],
-         ["id": "t\(i).\(k)", "kind": "tool", "name": "Bash", "input": "pnpm test", "status": running && k == steps - 1 ? "running" : "completed", "at": 1000 + k]]
+        [["id": "w\(i + gone).\(k)", "kind": "assistant", "text": "Zwischenstand \(k): die Abstände der Karten folgen jetzt der Skala, als Nächstes kommen die Listen und danach der Kopf.", "at": 1000 + k],
+         ["id": "t\(i + gone).\(k)", "kind": "tool", "name": "Bash", "input": "pnpm test", "status": running && k == steps - 1 ? "running" : "completed", "at": 1000 + k]]
       }
     }
     private var items: [[String: Any]] {
       turns.enumerated().flatMap { i, t -> [[String: Any]] in
-        [["id": "u\(i)", "kind": "user", "text": t.q, "at": 900]] + work(i) + (t.a.isEmpty ? [] : [["id": "a\(i)", "kind": "assistant", "text": t.a, "at": 2000]])
+        [["id": "u\(i + gone)", "kind": "user", "text": t.q, "at": 900]] + work(i) + (t.a.isEmpty ? [] : [["id": "a\(i + gone)", "kind": "assistant", "text": t.a, "at": 2000]])
       }
     }
     /// What the server holds now.
     private func publish() {
       fake.t3(items, running: running)
       fake.store(turns.enumerated().flatMap { i, t in
-        [user(t.q)] + (t.a.isEmpty && work(i).isEmpty ? [] : [jeff(t.a, work(i).isEmpty ? [:] : ["items": work(i) + (t.a.isEmpty ? [] : [["id": "a\(i)", "kind": "assistant", "text": t.a, "at": 2000]])])])
+        [user(t.q)] + (t.a.isEmpty && work(i).isEmpty ? [] : [jeff(t.a, work(i).isEmpty ? [:] : ["items": work(i) + (t.a.isEmpty ? [] : [["id": "a\(i + gone)", "kind": "assistant", "text": t.a, "at": 2000]])])])
       })
     }
     /// The last answer grows; the same row on the page.
     func grow(_ more: String) {
       turns[turns.count - 1].a += more
       publish()
-      if kind == .t3 { fake.push(["type": "item", "item": ["id": "a\(turns.count - 1)", "kind": "assistant", "text": turns.last!.a, "at": 2000]]) } else { store.reloads += 1 }
+      if kind == .t3 { fake.push(["type": "item", "item": ["id": "a\(turns.count - 1 + gone)", "kind": "assistant", "text": turns.last!.a, "at": 2000]]) } else { store.reloads += 1 }
     }
     func add(_ q: String, _ a: String) {
+      if !running, worked == nil { worked = turns.count - 1 }
       turns.append((q, a)); publish()
       if kind == .t3 { for it in items.suffix(a.isEmpty ? 1 : 2) { fake.push(["type": "item", "item": it]) } } else { store.reloads += 1 }
     }
@@ -110,6 +117,9 @@ import XCTest
       if kind == .t3 { fake.push(["type": "session", "session": ["state": "idle"]]) }
       store.sessions = [session()]
     }
+    /// Hermes summed up the oldest turns: the stored history begins later now, read anew.
+    func compact(_ n: Int) { turns.removeFirst(n); gone += n; worked = worked.map { $0 - n }; reread() }
+    private var gone = 0
     /// Read anew: the whole history once more, over a new line for T3.
     func reread() { publish(); if kind == .t3 { fake.dropStreams() } else { store.reloads += 1 } }
     func send(_ t: String) async throws {
@@ -181,6 +191,8 @@ import XCTest
         return (id, s.convert(CGPoint(x: 0, y: y), to: w).y)
       })
     }
+    /// Every place on the page, from the top.
+    func seen() -> [(id: String, y: CGFloat)] { let v = visible; return marks.filter { v.contains($0.value) }.sorted { $0.value < $1.value }.map { ($0.key, $0.value) } }
     /// The first paragraph he sees.
     func reading() throws -> (id: String, y: CGFloat) {
       let m = try XCTUnwrap(marks.filter { saw.contains($0.value) }.min { $0.value < $1.value }, "kein Absatz zu sehen")
@@ -334,6 +346,21 @@ import XCTest
       XCTAssertEqual(bad, [])
     }
   }
+  /// A tap on the status bar goes to the very beginning, also past what was not drawn yet.
+  func testToTheVeryTop() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(40, tall: 12)); defer { p.close() }
+      let s = try await p.open()
+      s.setContentOffset(CGPoint(x: 0, y: -s.adjustedContentInset.top), animated: true)
+      try await ms(2500)
+      print("MESSUNG \(k.rawValue) ganz nach oben: \(Int(s.contentOffset.y + s.adjustedContentInset.top)) pt, Inhalt \(Int(s.contentSize.height))")
+      XCTAssertEqual(s.contentOffset.y, -s.adjustedContentInset.top, accuracy: 2)
+      XCTAssertNotNil(p.seen().first { $0.id == "u0" || $0.id.contains("#u-") })
+      let high = s.contentSize.height
+      try await ms(500)
+      XCTAssertEqual(s.contentSize.height, high, "es war schon alles da")
+    }
+  }
   /// He reads the answer while its steps, above his line, fold away; and older turns leave the page.
   func testStepsFoldingAboveLeaveHisLine() async throws {
     try await each { k in
@@ -353,6 +380,87 @@ import XCTest
       XCTAssertLessThan(s.contentSize.height, high - 300, "es ist etwas eingeklappt")
       XCTAssertLessThanOrEqual(worst, 2); XCTAssertEqual(lost, 0)
       XCTAssertEqual(try XCTUnwrap(p.marks[line.id]), line.y, accuracy: 2, "\(line.id)")
+    }
+  }
+  /// Follows the paragraph he reads by its picture while `f` runs; at most 2 pt off, never away.
+  private func keeps(_ p: Page, _ what: String, band: ClosedRange<Double> = 0.1...0.7, under: CGFloat = 0, _ f: @MainActor (@MainActor () async throws -> Void) async throws -> Void) async throws {
+    p.remember(under: under)
+    XCTAssertEqual(p.shift(band), 0, what)
+    var worst = 0, lost = 0
+    @MainActor func look() { if let d = p.shift(band) { worst = max(worst, abs(d)) } else { lost += 1 } }
+    try await f { try await self.ms(70); look() }
+    for _ in 0..<10 { try await ms(100); look() }
+    print("MESSUNG \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") \(p.kind.rawValue) \(what): Lesestelle höchstens \(worst) pt verschoben, \(lost)x nicht zu sehen")
+    XCTAssertLessThanOrEqual(worst, 2, "\(p.kind.rawValue) \(what): die Lesestelle ist gewandert")
+    XCTAssertEqual(lost, 0, "\(p.kind.rawValue) \(what): die Lesestelle ist weg")
+  }
+  /// The history is read again and begins later (Hermes summed up old turns): the same text stands under his eyes.
+  func testAShorterHistoryLeavesHisLine() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(40)); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 1200)
+      try await keeps(p, "Kompression") { look in p.compact(20); for _ in 0..<12 { try await look() } }
+    }
+  }
+  /// Close above the end the page gets shorter, then grows again: he does not go along.
+  func testJustAboveTheEndHisLineStays() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(12) + [("Bau das um", (0..<5).map { "Absatz \($0). " + Self.words($0, 40) }.joined(separator: "\n\n"))], running: true, steps: 14); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 120)
+      try await keeps(p, "kurz über dem Ende", band: 0.1...0.8, under: p.marks["a12/0"] ?? 0) { look in
+        p.finish()
+        for _ in 0..<12 { try await look() }
+        p.add("Weiter", "Ich fange an. " + Self.para)
+        for _ in 0..<12 { p.grow(" " + Self.para); try await look() }
+      }
+    }
+  }
+  /// The steps he reads fold away: the next line in view, the answer's first, stays.
+  func testTheStepsHeReadsFoldTheNextLineStays() async throws {
+    for (k, steps) in [(Kind.hermes, 16), (.t3, 16), (.hermes, 3), (.t3, 3)] {
+      let p = try await Page(k, turns: Self.history(6) + [("Bau das um", (0..<9).map { "Absatz \($0). " + Self.words($0, 40) }.joined(separator: "\n\n"))], running: true, steps: steps); defer { p.close() }
+      let s = try await p.open()
+      // The answer begins in the lower half of the page.
+      for _ in 0..<24 { guard let y = p.marks["a6/0"], y < p.w.bounds.height * 0.5 else { break }; try await p.drag(s, up: 90) }
+      let seen = p.seen()
+      p.finish()
+      // Often enough to see a single frame.
+      var all: [[String: CGFloat]] = []
+      for _ in 0..<250 { try await ms(4); all.append(p.marks) }
+      let line = try XCTUnwrap(seen.first { all.last?[$0.id] != nil }, "nichts mehr da")
+      let worst = all.map { abs(($0[line.id] ?? 9999) - line.y) }.max() ?? 9999
+      print("MESSUNG \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") \(k.rawValue) Lesezeile klappt ein (\(steps)): \(line.id.suffix(6)) höchstens \(Int(worst)) pt verschoben")
+      XCTAssertLessThanOrEqual(worst, 2, k.rawValue)
+    }
+  }
+  /// Two of his messages are on their way and the later one is stored first (or fails): nothing was sent, he stays.
+  func testAStoredMessageOfHisDoesNotTakeHimAway() async throws {
+    let p = try await Page(.t3, turns: Self.history(24)); defer { p.close() }
+    let s = try await p.open(), v = p.store.sessions[0]
+    p.store.sentNow(v, .pending("Erstens", []))
+    let b = p.store.sentNow(v, .pending("Zweitens", []))
+    try await ms(600)
+    try await p.drag(s, up: 1500)
+    try await keeps(p, "eine gesendete geht") { look in p.store.unsent("s1", b); for _ in 0..<8 { try await look() } }
+  }
+  /// The app goes to the background and comes back; meanwhile Jeff went on.
+  func testBackFromTheBackground() async throws {
+    try await each { k in
+      let p = try await Page(k, turns: Self.history(24) + [("Und jetzt?", "Ich fange an.")], running: true, steps: 6); defer { p.close() }
+      let s = try await p.open()
+      try await p.drag(s, up: 1500)
+      try await keeps(p, "Hintergrund") { look in
+        let c = NotificationCenter.default
+        c.post(name: UIApplication.willResignActiveNotification, object: UIApplication.shared); c.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        p.w.isHidden = true
+        for _ in 0..<5 { p.grow(" " + Self.para); try await ms(60) }
+        p.w.isHidden = false
+        c.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared); c.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
+        p.reread()
+        for _ in 0..<12 { try await ms(70); try await look() }
+      }
     }
   }
   // Buzz: its messages are all lazy.

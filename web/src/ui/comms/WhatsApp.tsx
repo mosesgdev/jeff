@@ -142,7 +142,7 @@ export function WhatsAppPage({ focus }: { focus: WaFocus | null }) {
 
 function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me: string; jump: string | null; send: (s: SendSpec) => void; sending: Sending[]; setNote: (t: string) => void }) {
   const { msgs, error } = useWaMessages(chat.id);
-  const { box, onScroll } = useStickToBottom({ reset: `${chat.id}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump });
+  const { box, stand } = useStickToBottom({ reset: `${chat.id}:${msgs ? 1 : 0}`, sent: sending.length });
   const [text, setText] = useState("");
   const [hi, setHi] = useState<string | null>(null);
   // Attached files, already on the server (their path there), and the ones still uploading.
@@ -190,6 +190,7 @@ function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me
     const el = box.current?.querySelector(`[data-mid="${CSS.escape(jump)}"]`);
     if (!el) return;
     el.scrollIntoView({ block: "center" });
+    stand.current?.stay();
     setHi(jump);
     const t = setTimeout(() => setHi(null), 2200);
     return () => clearTimeout(t);
@@ -209,7 +210,7 @@ function ChatView({ chat, me, jump, send, sending, setNote }: { chat: WaChat; me
         <h2 className="rd-h2 rd-tr">{chat.name}</h2>
         {chat.group && <span className="rd-i3 mo-meta">Gruppe</span>}
       </header>
-      <div className="mo-msgs wa" ref={box} onScroll={onScroll}>
+      <div className="mo-msgs wa" ref={box}>
         {error && <p className="mo-err">WhatsApp hat geantwortet: {error}</p>}
         {!msgs && !error && <p className="mo-none">Lade Nachrichten …</p>}
         {msgs?.length === 0 && !sending.length && <p className="mo-none">Keine Nachrichten.</p>}

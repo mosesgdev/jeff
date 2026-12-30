@@ -610,29 +610,19 @@ function PinMark() {
 }
 
 function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOlder, start, onThread, onAsk, sending, agent, setNote, sepAfterFirst, empty }: { c: string; here: { ch: string; root: string | null }; where: string; msgs: BuzzMsg[] | null; error: string | null; jump: string | null; open?: string | null; newFrom?: string | null; older?: "idle" | "loading" | "start"; onOlder?: () => Promise<void>; start?: string; onThread?: (root: string) => void; onAsk?: (m: BuzzMsg) => void; sending: Sending[]; agent: string; setNote: (t: string) => void; sepAfterFirst?: number; empty: string }) {
-  // Older messages arrive above: the reader keeps looking at the same message (the distance to the bottom stays).
-  const anchor = useRef<number | null>(null);
-  const { box, onScroll: stick, stuck } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, threshold: 80, skip: () => !!jump || anchor.current !== null });
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || anchor.current === null) return;
-    el.scrollTop = el.scrollHeight - anchor.current;
-    // Held through the loading line and until the page has landed (or nothing came): React commits the new page
-    // on its own schedule, so the anchor ends here and not when the fetch resolves.
-    if (older !== "loading") anchor.current = null;
-  }, [msgs?.[0]?.id, older]);
+  const { box, stand } = useStickToBottom<HTMLDivElement>({ reset: `${c}:${msgs ? 1 : 0}`, sent: sending.length });
   const loadOlder = () => {
-    const el = box.current;
-    // One load at a time: a second scroll event before the first page lands must not move the anchor.
-    if (!el || !onOlder || !msgs?.length || older !== "idle" || anchor.current !== null) return;
-    anchor.current = el.scrollHeight - el.scrollTop;
-    stuck.current = false; // the reader is at the top: growing content must not pull the list to the end
-    void onOlder();
+    if (!onOlder || !msgs?.length || older !== "idle" || asked.current === msgs[0].id) return;
+    // One load at a time: a second scroll event before the first page lands asks for nothing new.
+    asked.current = msgs[0].id;
+    // The older ones arrive above: the reader is at the top and keeps his line.
+    stand.current?.stay();
+    void onOlder().finally(() => (asked.current = null));
   };
+  const asked = useRef<string | null>(null);
   // Buzz JumpToLatestButton: away from the end, a capsule takes the reader back; it counts what came meanwhile.
   const [away, setAway] = useState<number | null>(null);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    stick(e);
     const el = e.currentTarget;
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (gap > 400 && away === null) setAway(msgs?.at(-1)?.at ?? 0);
@@ -643,8 +633,7 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
   const toLatest = () => {
     const el = box.current;
     if (!el) return;
-    stuck.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    stand.current?.toEnd(!matchMedia("(prefers-reduced-motion: reduce)").matches);
     setAway(null);
   };
   const [hi, setHi] = useState<string | null>(null);
@@ -661,6 +650,7 @@ function MsgList({ c, here, where, msgs, error, jump, open, newFrom, older, onOl
     }
     jumped.current = jump;
     el.scrollIntoView({ block: "center" });
+    stand.current?.stay();
     setHi(jump);
   }, [jump, msgs?.length, older]);
   useEffect(() => {

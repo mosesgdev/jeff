@@ -566,37 +566,19 @@ struct Transcript<Empty: View>: View {
       .scrollDismissesKeyboard(.interactively)
       // The one that scrolls (Core/ChatFollow.swift).
       .keepsPlace(sessionId, rows: lines.count, proxy: proxy)
-      .chatFollows(sessionId, sent: sessionId.flatMap { store.sent[$0]?.last?.line.id })
+      .chatFollows(sessionId, sent: sessionId.flatMap { store.sent[$0]?.map(\.line.id) } ?? [])
       .onChange(of: working, initial: true) { if !working { doneLines = lines.count } }
     }
   }
 }
 
-/// A transcript's turns (Jeff and T3): the older ones lazy, the last ones always laid out. One turn can be many screens
-/// high; with all of them lazy the first scroll to the end landed on an estimate where no row was drawn, and the page
-/// stayed empty (nearly always at large type sizes). Where the laid-out part starts is fixed while the page is open, so
-/// no row changes sides under Alex's eyes.
+/// A transcript's turns (Jeff and T3), each a place he can be at.
 struct TurnRows<Row, Content: View>: View {
   let rows: [Row]
   let id: KeyPath<Row, String>
   @ViewBuilder let content: (Int, Row) -> Content
-  @State private var first: String?
-  private static var laidOut: Int { 8 }
-  private struct Numbered: Identifiable { let id: String; let i: Int; let row: Row }
-
-  private var start: Int {
-    let least = max(0, rows.count - Self.laidOut)
-    return rows.firstIndex { $0[keyPath: id] == first }.map { min($0, least) } ?? least
-  }
   var body: some View {
-    let all = rows.enumerated().map { Numbered(id: $1[keyPath: id], i: $0, row: $1) }, cut = start
-    if cut > 0 {
-      LazyVStack(alignment: .leading, spacing: T.gapCard) {
-        ForEach(all[..<cut]) { content($0.i, $0.row).chatMark($0.id).placeRow($0.id) }
-      }
-    }
-    ForEach(all[cut...]) { content($0.i, $0.row).chatMark($0.id).placeRow($0.id) }
-      .onChange(of: rows.count, initial: true) { first = rows.isEmpty ? nil : rows[start][keyPath: id] }
+    ChatRows(rows: rows, id: id) { i, r in content(i, r).chatMark(r[keyPath: id]).placeRow(r[keyPath: id]) }
   }
 }
 

@@ -8,6 +8,7 @@ struct AgentRunView: View {
   let run: AgentRun
   var live = false
   @State private var open: Bool
+  @Environment(\.chatFollower) private var follower
 
   init(run: AgentRun, live: Bool = false, startOpen: Bool = false) {
     self.run = run
@@ -17,6 +18,14 @@ struct AgentRunView: View {
 
   var body: some View {
     let p = TurnSum.split(run.items, live: live)
+    Group { rows(p) }
+      .onChange(of: live) {
+        guard !live else { return }
+        let stay = Set(p.answer.map(\.id))
+        follower?.gone(Self.groups(run.items).map(\.id).filter { !stay.contains($0) })
+      }
+  }
+  @ViewBuilder private func rows(_ p: TurnParts) -> some View {
     if live {
       ForEach(Self.groups(run.items)) { g in
         if let t = g.text { MarkdownText(text: t).environment(\.chatMarkBase, g.id) } else { StepsGroup(items: g.steps).chatMark(g.id) }
@@ -42,13 +51,13 @@ struct AgentRunView: View {
     }
   }
 
-  private struct Group: Identifiable { let id: String; var text: String? = nil; var steps: [T3Item] = [] }
-  private static func groups(_ items: [T3Item]) -> [Group] {
-    var out: [Group] = []
+  private struct Block: Identifiable { let id: String; var text: String? = nil; var steps: [T3Item] = [] }
+  private static func groups(_ items: [T3Item]) -> [Block] {
+    var out: [Block] = []
     for it in items {
-      if it.kind == "assistant" { out.append(Group(id: it.id, text: it.text ?? "")) }
+      if it.kind == "assistant" { out.append(Block(id: it.id, text: it.text ?? "")) }
       else if let l = out.last, l.text == nil { out[out.count - 1].steps.append(it) }
-      else { out.append(Group(id: "steps:\(it.id)", steps: [it])) }
+      else { out.append(Block(id: "steps:\(it.id)", steps: [it])) }
     }
     return out
   }
@@ -62,7 +71,7 @@ private struct UpdateRow: View {
     VStack(alignment: .leading, spacing: T.s05) {
       Button { if !open { follower?.reads() }; withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
         HStack(alignment: .firstTextBaseline, spacing: T.gap) {
-          if let at = item.at, at > 0 { Text(StatusPill.clock(at, now: at)).font(T.micro).foregroundStyle(T.ink3).fixedSize() }
+          if let at = item.at, at > 0 { Text(StatusPill.clock(at, now: at)).font(T.micro).monospacedDigit().foregroundStyle(T.ink3).fixedSize() }
           Text(TurnSum.firstSentence(item.text ?? "")).font(T.meta).foregroundStyle(T.ink2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(T.ink4).rotationEffect(.degrees(open ? 90 : 0))
         }

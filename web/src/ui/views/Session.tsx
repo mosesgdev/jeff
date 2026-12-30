@@ -16,6 +16,7 @@ import { shownUrl } from "../../lib/answer.ts";
 import { citeOf, imagesIn, PAGE_BLOCK, splitAttached } from "../../lib/pick.ts";
 import { useContextMenu, type CtxItem } from "../ContextMenu.tsx";
 import { info } from "../eingang/store.ts";
+import { chatKeys } from "../../lib/chatKeys.ts";
 import { ChatContent, ChatItem, ChatScroll, type ChatScrollApi } from "./chat/Scroller.tsx";
 import type { AreaLook } from "../areas.ts";
 import type { Item } from "../eingang/model.ts";
@@ -195,13 +196,13 @@ function UserText({ text, pics, fileSrc, onOpen }: { text: string; pics?: Map<st
 }
 
 /** One of Alex's messages (pictures, files, text, steer state); memoized, it renders again only when it changes. */
-const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onOpen }: { n: number; m: ChatMsg; hermes: boolean; t3: boolean; title: string; mediaSrc: (src: string, download?: boolean) => string; onOpen?: (id: string) => void }) {
+const UserLine = memo(function UserLine({ id, m, hermes, t3, title, mediaSrc, onOpen }: { id: string; m: ChatMsg; hermes: boolean; t3: boolean; title: string; mediaSrc: (src: string, download?: boolean) => string; onOpen?: (id: string) => void }) {
   // What the app sent on its own (a child's report, a note, a failed queued start): one short line with the
   // session's name and a click there (lib/reports.ts), not the raw block.
   const rep = m.text ? parseReport(m.text) : null;
   if (rep)
     return (
-      <ChatItem messageId={String(n)} className={"rd-rep" + (rep.kind === "queue" ? " bad" : "")}>
+      <ChatItem messageId={id} className={"rd-rep" + (rep.kind === "queue" ? " bad" : "")}>
         <Icon name={rep.kind === "queue" ? "alert" : "reply"} size={12} />
         {rep.id && onOpen ? (
           <button type="button" className="rd-rep-n" onClick={() => onOpen(rep.id!)} data-tip="Session öffnen">
@@ -220,7 +221,7 @@ const UserLine = memo(function UserLine({ n, m, hermes, t3, title, mediaSrc, onO
   const pics = new Map(own.map((src, k) => [picNames[k], src] as const));
   const images = own.length ? m.images!.slice(0, -own.length) : m.images;
   return (
-    <ChatItem messageId={String(n)} className="rd-col" style={{ gap: "var(--gap-dense)", alignItems: "flex-end" }}>
+    <ChatItem messageId={id} className="rd-col" style={{ gap: "var(--gap-dense)", alignItems: "flex-end" }}>
       {(images?.length || m.files?.length) ? (
         <div className="rd-uatt">
           {images?.map((src, k) => <ZoomImg key={k} src={src} className="rd-uimg" />)}
@@ -560,6 +561,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
   const send = (v: string, qs: Quote[] = []) => {
     if (!s) return;
     if (slashCmd(v)) return;
+    scroller.current?.toEnd();
     const pics = hermes || t3 ? quoteImages(qs) : [];
     const files = atts;
     setText("");
@@ -609,7 +611,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
     let c: ReadClock = { key: null, since: null, done: null };
     const look = () => {
       const box = col.current?.querySelector<HTMLElement>(".rd-scr");
-      const end = box?.querySelector<HTMLElement>(`[data-message-id="${lastJ}"]`);
+      const end = box?.querySelector<HTMLElement>(`[data-message-id="${chatKeys(msgs)[lastJ]}"]`);
       const ok = document.visibilityState === "visible" && document.hasFocus() && !!box && !!end && !readHold.blocked(id) && endInView(end.getBoundingClientRect(), box.getBoundingClientRect());
       const r = readStep(c, { key: readKey, ok, now: Date.now() });
       c = r.c;
@@ -649,22 +651,23 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
         limit,
         branch: branch && branchSeen !== branch.to ? branch : null,
       };
+  const keys = useMemo(() => chatKeys(msgs), [msgs]);
   const lines = useMemo(
     () =>
       msgs.map((m, n) => {
         if (m.role === "note" && m.cmd)
           return (
-            <ChatItem key={n} messageId={String(n)} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
+            <ChatItem key={keys[n]} messageId={keys[n]} className={"rd-cmdnote" + (m.bad ? " bad" : "") + (m.pending ? " pending" : "")} role="status">
               <span className="rd-cmdnote-c">{m.cmd}</span>
               <span className="rd-cmdnote-t">{m.pending ? "läuft …" : m.text}</span>
             </ChatItem>
           );
-        if (m.role === "note") return <ChatItem key={n} messageId={String(n)} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
-        if (m.role === "user") return <UserLine key={n} n={n} m={m} hermes={hermes} t3={t3} title={title} mediaSrc={mediaSrc} onOpen={onSession} />;
+        if (m.role === "note") return <ChatItem key={keys[n]} messageId={keys[n]} className={"rd-note" + (m.bad ? " bad" : "")}>{m.text}</ChatItem>;
+        if (m.role === "user") return <UserLine key={keys[n]} id={keys[n]} m={m} hermes={hermes} t3={t3} title={title} mediaSrc={mediaSrc} onOpen={onSession} />;
         const head = n === 0 || msgs[n - 1].role !== "assistant";
         const isLive = !!turnLive && n === lastJ;
         return (
-          <ChatItem key={n} messageId={String(n)} className="rd-col" style={{ gap: "var(--gap)" }} data-quote={`${who} · ${title}`}>
+          <ChatItem key={keys[n]} messageId={keys[n]} className="rd-col" style={{ gap: "var(--gap)" }} data-quote={`${who} · ${title}`}>
             {head && (
               <div className="rd-jwho">
                 {t3 ? <span className="rd-t3av"><Logo k="t3" /></span> : n === lastJ && !peek ? <JeffAvatar k={"ses" + id} size={22} mode={mode} /> : <JeffAvatar k="frz" size={22} frozen />}
@@ -687,7 +690,7 @@ export function SessionView({ id, known, all, areas, menuAreas, agent, origin, o
           </ChatItem>
         );
       }),
-    [msgs, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
+    [msgs, keys, hermes, t3, title, who, lastJ, peek, mode, id, turnLive, lastAsk, pick, btw, running, forkPending, mediaSrc, onSession],
   );
 
   // The head's project: a click goes to its coordinator (without one to its page), the small arrow beside it changes the

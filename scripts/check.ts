@@ -6,14 +6,14 @@
 // Run by hand: node scripts/check.ts (needs Google Chrome; headless, no window).
 //
 // A browser test has 2 minutes. buzz (51 tests, a new page each) takes ~85 s on Mini 1 and longer beside others: it has
-// its own limit and starts first, so it does not trail behind the rest.
+// its own limit and starts first, so it does not trail behind the rest. So does stand (60 long chats, five side by side).
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const BROWSER = ["buzz", "kopf", "wege", "pille", "markieren", "ziehen", "kalender", "quote", "fokus", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar", "livecall", "telefon", "gespraech", "wegwerf"];
+const BROWSER = ["buzz", "stand", "kopf", "wege", "pille", "markieren", "ziehen", "kalender", "quote", "fokus", "koordinator", "bereich", "navbar", "narrow", "sessionmenu", "slash", "tree", "plan", "widget", "avatar", "livecall", "telefon", "gespraech", "wegwerf"];
 const MIN = 60_000;
-const LIMIT: Record<string, number> = { buzz: 5 * MIN };
+const LIMIT: Record<string, number> = { buzz: 5 * MIN, stand: 4 * MIN };
 
 type Job = { name: string; cmd: string[]; limit: number };
 const base: Job[] = [

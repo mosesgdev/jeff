@@ -71,7 +71,7 @@ struct T3SessionView: View {
       .scrollDismissesKeyboard(.interactively)
       // The one that scrolls (Core/ChatFollow.swift).
       .keepsPlace(session.id, rows: feed.loaded ? shownTurns.count : 0, proxy: proxy)
-      .chatFollows(session.id, sent: store.sent[session.id]?.last?.line.id)
+      .chatFollows(session.id, sent: store.sent[session.id]?.map(\.line.id) ?? [])
     }
     .chatFoot {
       PillStrip(input: pill, who: "T3", openSession: open, unqueue: { r in act { try await feed.unqueue(r) } }, branchSeen: {

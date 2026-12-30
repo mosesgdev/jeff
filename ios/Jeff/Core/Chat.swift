@@ -104,8 +104,9 @@ final class Chat {
     struct M: Decodable { let role: String; let text: String; let images: [String]?; let files: [String]?; let fileInfo: [ChatFile]?; let cmd: String?; let bad: Bool?; let at: Double?; let answer: Bool?; let items: [T3Item]?; let took: Double? }
     struct R: Decodable { let messages: [M]? }
     let r = try await API.get("/api/sessions/\(API.esc(id))/messages?steps=1", as: R.self)
+    let names = ChatNames.of(r.messages?.map { ($0.role == "assistant", $0.cmd ?? $0.text) } ?? [])
     return r.messages?.enumerated().map { i, m in
-      ChatLine(id: "\(id)#\(i)", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) }, at: m.at, answer: m.answer ?? false, items: m.items ?? [], took: m.took)
+      ChatLine(id: "\(id)#\(names[i])", role: m.role == "user" ? .me : m.role == "note" ? .note : .jeff, text: m.text, cmd: m.cmd, bad: m.bad ?? false, images: m.images ?? [], files: m.fileInfo ?? (m.files ?? []).map { ChatFile(name: $0) }, at: m.at, answer: m.answer ?? false, items: ChatNames.steps(m.items ?? [], of: names[i]), took: m.took)
     }
   }
 

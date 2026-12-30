@@ -223,6 +223,33 @@ test("history as in Buzz: 'Neu' where unread began, older pages on scrolling up 
   await p.close();
 });
 
+test("who reads up in the list keeps his line while messages above and below change their height; at the end the list stays there", async () => {
+  const p = await open("long");
+  await p.waitForSelector(".bz-msg");
+  await settled(p, ".bz-msgs");
+  // Heights change as late pictures, previews and answers do; read in every frame, as it is painted.
+  const run = () => p.evaluate(async () => {
+    const b = document.querySelector(".bz-msgs")!, all = [...b.querySelectorAll<HTMLElement>(".bz-msg")], top = b.getBoundingClientRect().top;
+    const line = all.find((e) => e.getBoundingClientRect().top > top + 4)!, was = line.getBoundingClientRect().top;
+    let off = 0, rest = 0, on = true;
+    const read = () => { off = Math.max(off, Math.abs(line.getBoundingClientRect().top - was)); rest = Math.max(rest, b.scrollHeight - b.scrollTop - b.clientHeight); };
+    const frame = () => { if (on) { const o = new ResizeObserver(() => (o.disconnect(), read(), requestAnimationFrame(frame))); o.observe(document.body); } };
+    requestAnimationFrame(frame);
+    const n = all.indexOf(line);
+    const cards = [all[Math.max(0, n - 2)], all.at(-1)!].map((e) => e.appendChild(document.createElement("div")));
+    for (const h of [220, 40, 300, 0]) for (const c of cards) { c.style.cssText = `height:${h}px`; await new Promise((r) => setTimeout(r, 80)); }
+    on = false;
+    return { off, rest };
+  });
+  assert.ok((await run()).rest <= 2, "at the end");
+  await p.locator(".bz-msgs").hover();
+  for (let i = 0; i < 8; i++) (await p.mouse.wheel(0, -200), await p.waitForTimeout(30));
+  await p.waitForTimeout(200);
+  const r = await run();
+  assert.ok(r.off <= 2, `his line moved by ${r.off}px`);
+  await p.close();
+});
+
 const posted = (p: Page, end: string) => p.evaluate((e) => ((window as any).__posts as { path: string; body: any }[]).filter((x) => x.path.endsWith(e)).map((x) => x.body), end);
 const menuOf = async (p: Page, mid: string) => {
   await p.waitForFunction(() => !document.querySelector(".rd-ctxm")); // a closing menu fades for 100 ms

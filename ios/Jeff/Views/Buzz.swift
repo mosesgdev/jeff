@@ -287,10 +287,10 @@ struct MessageList: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
           if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, T.s8) }
           if loaded && messages.isEmpty { EmptyLine(text: "Keine Nachrichten.", center: true) }
-          ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+          ChatRows(rows: messages, id: \.id) { i, m in
             let prev = i > 0 ? messages[i - 1] : nil
             let next = i + 1 < messages.count ? messages[i + 1] : nil
             let newDay = prev.map { !Calendar.current.isDate($0.date, inSameDayAs: m.date) } ?? true
@@ -328,7 +328,7 @@ struct MessageList: View {
       .scrollDismissesKeyboard(.interactively)
       // A short chat stands at the bottom, a thread at the top; what scrolls is Core/ChatFollow.swift.
       .defaultScrollAnchor(inThread ? .top : .bottom, for: .alignment)
-      .chatFollows(sent: messages.last { $0.mine == true }?.id, paused: acting != nil)
+      .chatFollows(sent: messages.filter { $0.mine == true }.map(\.id), paused: acting != nil)
     }
     .overlay {
       // The sheet leaves the chat visible (the chosen message stands out); a tap beside it closes the sheet.

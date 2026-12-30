@@ -56,8 +56,9 @@ textarea measures the same 32 ms.
    the running turn gets status and timer.
 3. **Frozen Jeff figures** (`jeffAvatar.ts`): painted once per canvas size and look. Every render of any figure
    used to repaint all of them (a WebGL draw per older message per keystroke).
-4. **Stick to bottom** (`lib/stick.ts`): only the ResizeObserver keeps the list at the bottom, after layout. The
-   MutationObserver also did, before layout, which forced a layout per delta (212 ms in a 300-delta stream).
+4. **Where a chat stands** (`lib/stand.ts`; every transcript, Buzz and WhatsApp): only a ResizeObserver puts the page
+   back to its end or his line, after layout and before paint. The old MutationObserver did it before layout, which forced
+   a layout per delta (212 ms in a 300-delta stream).
 5. **Dates** (`lib/dates.ts` `deFormat`): one `Intl.DateTimeFormat` per option set. `toLocale…String` builds a
    new formatter per call (124 ms in the side column per streamed answer).
 6. **Code split**: xterm.js loads when a terminal opens.

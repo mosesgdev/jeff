@@ -800,6 +800,11 @@ the icon package, one glyph per meaning. Real products keep their own logos (`Lo
   a line above the pointer, its scroll position makes up for it. What disappears fades out with its frame, as one piece
   (`--d1`), never the content first and an empty box after. With `prefers-reduced-motion` it only fades. No endless repaint:
   what runs forever moves by transform or opacity only.
+- **Nor does a chat (Alex, 29 Dec: it scrolled up while Jeff worked).** At the end it stays at the end. Scrolled up, the
+  paragraph he reads stays where it is, whatever happens above or below it; if that very line folds away, the next one in view
+  stays. Only his own scrolling, sending a message and the button to the end move it. Where the page gets too short for his
+  line, empty room holds it. Web: `lib/stand.ts`; iPhone and iPad: `Core/ChatFollow.swift`; nothing else scrolls a transcript.
+  Messages are named after their content (`lib/chatKeys.ts`, `Core/ChatNames.swift`), never numbered: numbers shift.
 - Endless motion (spinner, status pill, Jeff) only while it shows something, and cheap: the "Läuft" ring
   turns in 24 steps a turn (~22 frames a second, 15° steps so it still reads as turning forward); a session
   that already turns in its list row and status pill shows the ring standing still elsewhere (`Spinner still`,

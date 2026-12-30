@@ -22,7 +22,7 @@ func t3ErrorText(_ m: String) -> String {
 }
 
 struct T3Item: Decodable, Identifiable, Hashable, Sendable {
-  let id: String
+  private(set) var id: String
   let kind: String
   let at: Double?
   // user / assistant / thinking / notice
@@ -47,6 +47,7 @@ struct T3Item: Decodable, Identifiable, Hashable, Sendable {
   let run: String?
   let position: Int?
 
+  func named(_ id: String) -> T3Item { var x = self; x.id = id; return x }
   var running: Bool { status == "running" }
   var failed: Bool { status == "failed" }
   var pending: Bool { status == "pending" }

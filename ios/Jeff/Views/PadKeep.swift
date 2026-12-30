@@ -116,13 +116,14 @@ private struct KeepsPlace: ViewModifier {
     } else { content }
   }
 
-  /// First the row (a lazy one is drawn only then), then its part; again once the rows above have their real height.
+  /// First the row (an older one is drawn only then), then its part; again once it is there.
   private func go(_ t: ChatKeep.Spot) {
     move?.cancel()
     move = Task {
       for ms in [0, 80, 250] {
         try? await Task.sleep(for: .milliseconds(ms))
         if Task.isCancelled { return }
+        follower?.older?(t.row, false)
         proxy.scrollTo(t.row, anchor: .top)
         proxy.scrollTo("\(t.row)|\(t.step)", anchor: .top)
       }
