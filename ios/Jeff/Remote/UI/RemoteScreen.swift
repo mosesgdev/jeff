@@ -145,6 +145,8 @@ struct RemoteDesk: View {
   @State private var showAsk = false
   /// The whole picture is a trackpad that moves the Mac's pointer; else a tap lands under the finger. Kept on this device.
   @AppStorage("macScreenTrackpad") private var trackpad = false
+  /// Delay, data, pictures and size under the picture. Kept on this device.
+  @AppStorage("macScreenGauge") private var gauge = false
   private enum Ask { case unlock, paste(String) }
   @Environment(\.verticalSizeClass) private var high
   @Environment(\.accessibilityReduceMotion) private var still
@@ -159,6 +161,7 @@ struct RemoteDesk: View {
         RemoteCanvas(session: session, controller: canvas, mode: trackpad ? .trackpad : .touch)
           .overlay { cover }
           .clipped()
+        if gauge { RemoteGauge(session: session) }
         if typing { RemoteKeyRow(session: session) { typing = false } }
       }
       .background(alignment: .bottom) { KeyboardCapture(session: session, active: typing) { typing = false }.frame(width: 1, height: 1).opacity(0.02) }
@@ -169,6 +172,7 @@ struct RemoteDesk: View {
     .defersSystemGestures(on: .bottom)
     .sheet(isPresented: $help) { RemoteHelp(trackpad: trackpad) }
     // With a keyboard attached he types at once.
+    .onChange(of: gauge, initial: true) { session.gauges = gauge }
     .onAppear { if GCKeyboard.coalesced != nil { typing = true } }
     .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in typing = true }
     .alert(askTitle, isPresented: $showAsk, presenting: ask) { a in
@@ -221,7 +225,10 @@ struct RemoteDesk: View {
         }
         Section {
           Toggle("Trackpad", systemImage: "rectangle.and.hand.point.up.left", isOn: $trackpad)
-          Toggle("Sparsam", systemImage: "tortoise", isOn: Binding(get: { session.low }, set: { session.setLow($0) }))
+          Picker(selection: Binding(get: { session.saving }, set: { session.save($0) })) {
+            Text("Automatisch").tag(RemoteSaving.auto); Text("An").tag(RemoteSaving.on); Text("Aus").tag(RemoteSaving.off)
+          } label: { Label("Sparsam", systemImage: "tortoise") }.pickerStyle(.menu)
+          Toggle("Messwerte", systemImage: "gauge.with.needle", isOn: $gauge)
         }
         Section {
           Button("Text einfügen", systemImage: "doc.on.clipboard", action: paste)
@@ -246,6 +253,35 @@ struct RemoteDesk: View {
       .padding(T.padCard).background(T.surface, in: RoundedRectangle(cornerRadius: T.startCard, style: .continuous))
       .accessibilityElement(children: .combine)
     }
+  }
+}
+
+/// How the way to the Mac is doing, in one line under the picture (never on it). Numbers only, gone with the screen.
+struct RemoteGauge: View {
+  let session: RemoteSession
+  var body: some View {
+    let r = session.reading
+    ViewThatFits(in: .horizontal) { line(Self.words(r, long: true)); line(Self.words(r, long: false)) }
+      .font(.caption.monospacedDigit()).foregroundStyle(T.ink2).lineLimit(1)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .padding(.horizontal, T.pad).padding(.vertical, T.s1).frame(maxWidth: .infinity)
+      .background(T.ground)
+      .accessibilityElement(children: .ignore).accessibilityLabel("Messwerte").accessibilityValue(Self.words(r, long: true).joined(separator: ", "))
+      .accessibilityIdentifier("macGauge")
+  }
+  private func line(_ w: [String]) -> some View { Text(w.joined(separator: " · ")).minimumScaleFactor(0.8) }
+
+  static func words(_ r: RemoteReading?, long: Bool) -> [String] {
+    guard let r else { return ["Misst …"] }
+    let de = Locale(identifier: "de"), mbit = r.bytes * 8 / 1_000_000
+    let size = { (s: CGSize) in "\(Int(s.width)) × \(Int(s.height))" }
+    let less = r.sent.width + 1 < r.whole.width
+    return [
+      r.delay.map { "\(Int(($0 * 1000).rounded())) ms" } ?? "– ms",
+      "\(mbit.formatted(.number.precision(.fractionLength(1)).locale(de))) Mbit/s",
+      "\(r.pictures.formatted(.number.precision(.fractionLength(0...1)).locale(de))) Bilder/s",
+      r.whole.width > 0 ? size(r.sent) + (less && long ? " von " + size(r.whole) : "") : "–",
+    ] + (r.saving ? ["Sparsam"] : [])
   }
 }
 

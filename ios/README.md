@@ -173,8 +173,22 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
   (https://github.com/renegadelink/iShareScreen, `docs/apple_vnc_rfc.md`), and macOS 27's ScreensharingAgent names nothing of the kind.
 - **Not ready yet:** right after it was switched on, Screen Sharing greeted and then sent no list of sign-ins (seen on the real Mac).
   8 s per try, three tries by itself, then its own message; nothing of the login goes out before that list.
-- **Sparsam:** thousands of colours and at most about five pictures a second, for a Tailscale relay.
-- **Tests:** `JeffTests/Remote`, all against `FakeMac` in the test process. `testTheWayToARealMac` is run by hand and never signs in.
+- **A slow way** (a Tailscale relay): `RemoteLink` decides, `RFBClient` asks. Slow = more than 40 ms there and back or less than
+  12 Mbit/s; then thousands of colours, a picture of at most 1.7 million pixels (3024 × 1964 comes at half size, two screens at
+  a third) and at most ten pictures a second while he does nothing. Zoomed in it comes sharp again, only the visible part with an
+  edge. On any way the picture is no finer than the glass can show. "Sparsam" An or Aus wins over the measurement.
+  One request at a time; the next goes out when no more is left to arrive than fits into one round trip. Free pointer moves and the
+  steps of one scroll are gathered for 12 ms (33 on a slow way), everything else goes at once.
+- **The scaled picture is Apple's own message** (type 8, one byte, a big-endian double, 0 < scale ≤ 1). Its form is in a published
+  description (https://github.com/renegadelink/iShareScreen, `docs/apple_vnc_rfc.md` §8.10; facts only, that code is AGPL).
+  Read from `screensharingd` 3.9.8 of macOS 27, statically: the new size comes as DesktopSize (-223), rounded to the nearest pixel;
+  requests count in scaled pixels, pointer events in full ones; ZRLE goes on in the same zlib stream; one request is remembered and
+  the last wins; a request for the whole forgets changes collected so far. **Never seen on a signed-in connection by us.** So the size counts
+  only once the Mac names it: silence for about 2 s means full size from then on, hanging up or nonsense means one new
+  connection without scaling. Apple's own leaner encodings (0x3e8 to 0x3f3) are not used: dithered colours, or not fully known.
+- **Measuring:** `sh Bench/run.sh` runs the real `Remote/Core` against a made-up 3024 × 1964 desk over throttled ways, as a program for
+  this Mac: no simulator, no window. `CORE=` compares another state. No loss or jitter in it, and a made-up desk: compare, do not promise.
+- **Tests:** `JeffTests/Remote`, all against `FakeMac` in the test process, `SlowMac` makes it slow and answer like macOS. `testTheWayToARealMac` is run by hand and never signs in.
   A real login, Face ID and a real two-screen picture can only be tried with the Mac itself.
 - **Pictures without a Mac:** `-JeffOpenMenu mac` opens the sign-in, with `-JeffMacDemo YES` a made-up Mac with two screens (Debug only).
 

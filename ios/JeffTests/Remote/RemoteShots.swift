@@ -39,7 +39,8 @@ import XCTest
   }
 
   func testTheScreenUprightAndSideways() async throws {
-    let s = RemoteSession(); s.demo(.connected, Self.desk())
+    let s = RemoteSession(); s.demo(.connected, Self.desk(), reading: RemoteReading(delay: 0.148, bytes: 210_000, pictures: 6.5, sent: CGSize(width: 1512, height: 982), whole: CGSize(width: 3024, height: 1964), saving: true))
+    UserDefaults.standard.set(true, forKey: "macScreenGauge"); defer { UserDefaults.standard.removeObject(forKey: "macScreenGauge") }
     let w = try window(RemoteDesk(session: s))
     RemoteTurn.set(true)
     defer { w.isHidden = true; RemoteTurn.set(false) }

@@ -37,6 +37,7 @@ struct RemoteCursor: @unchecked Sendable {
 
 final class RFBClient: @unchecked Sendable {
   enum Event: Sendable { case signingIn, connected, failed(RemoteFault) }
+  /// `size` is the Mac's own, in its pixels; the image may be smaller (PictureAim).
   struct Picture: @unchecked Sendable { let image: CGImage; let size: CGSize }
 
   // Called on the main actor.
@@ -44,12 +45,10 @@ final class RFBClient: @unchecked Sendable {
   let onPicture: @MainActor @Sendable (Picture) -> Void
   let onCursor: @MainActor @Sendable (RemoteCursor) -> Void
   let onScreens: @MainActor @Sendable ([DisplaySplit.Screen]) -> Void
+  let onReading: @MainActor @Sendable (RemoteReading) -> Void
 
   private let queue = DispatchQueue(label: "dev.mosesgdev.jeff.rfb")
   private let connection: NWConnection
-  private let format: RFBPixelFormat
-  /// The least time between two requests; 0 = as fast as the way allows.
-  private let pause: TimeInterval
   private var task: Task<Void, Never>?
 
   // Shared between the reading task, the watch timer and the main actor.
@@ -60,13 +59,49 @@ final class RFBClient: @unchecked Sendable {
   /// For the greeting and the list of sign-ins; nothing of the login is sent before.
   static let greeting: TimeInterval = 8
   private let greets: TimeInterval
-  private var size: (w: UInt16, h: UInt16) = (0, 0)
+  private var meter = LinkMeter()
+  private var saving: RemoteSaving
+  private var saves: Bool { saving == .auto ? meter.slow : saving == .on }
+
+  /// The desk in the Mac's own pixels. The pointer always speaks in these.
+  private var full = (w: 0, h: 0)
+  /// The picture on the wire is this many times smaller, and exactly this big.
+  private var level = 1, wire = (w: 0, h: 0)
   /// One of the Mac's screens; nil = everything.
   private var part: CGRect?
+  /// What of it is on the glass, and pixels of the glass for one of the Mac's; before the view knows, a guess from the glass.
+  private var seen: CGRect?, need: CGFloat?
+  private let glass: CGSize
+  /// What is kept up to date.
+  private var aim = PictureAim()
+
+  /// The scaling message is Apple's own and undocumented (ios/README.md "The Mac's screen"): what is asked for counts only once the
+  /// Mac names the new size. If it never does, everything goes on in full size.
+  private enum Scaling { case untried, works, off }
+  private var scaling = Scaling.untried
+  private var scaled: (level: Int, at: TimeInterval, tries: Int)?
+  /// True while a size was asked for that this Mac never confirmed: if it hangs up now, that may be why.
+  var scalingInDoubt: Bool { lock.withLock { scaling == .untried && scaled != nil } }
+
+  /// Something this Mac was not certain to know is in use: a scaled picture, or colours changed on the way.
+  var usesNew: Bool { lock.withLock { scaling == .works || recoloured } }
+  private var recoloured = false
+
+  /// A request for a part whether it changed or not. The Mac remembers one request, the last: nothing else may be asked until
+  /// it is answered. In wire pixels; `got` is what came of it.
+  private struct Whole { var area: CGRect, at: TimeInterval, tries = 0, got = CGRect.null }
+  private var whole: Whole?
+  /// The next request for changes is out already, or waits for its moment.
+  private var askedAhead = false, asked: TimeInterval = 0, acted: TimeInterval = 0
+  /// Changing colours waits for a moment when the Mac owes nothing: `gap` asks for a tiny corner, and its answer is that moment.
+  private var gap: (area: CGRect, at: TimeInterval)?, stays = false
+
   private var watch = LinkWatch()
   private var pointer: (x: UInt16, y: UInt16) = (0, 0)
   private var held: UInt8 = 0
   private var probed: CGRect?
+  /// Input that waits a few milliseconds for more of its kind.
+  private var line = Data(), move: Data?, roll: (step: RemoteScroll, x: UInt16, y: UInt16)?, flushing = false, flushed: TimeInterval = 0
   private var timer: DispatchSourceTimer?
   /// The newest picture not shown yet. A slow screen skips pictures instead of piling them up.
   private var waiting: Picture?
@@ -74,17 +109,21 @@ final class RFBClient: @unchecked Sendable {
   // The reading task's own.
   private var buffer = Data()
   private var read = 0
-  private var split = DisplaySplit(), looked: TimeInterval = 0, asked: TimeInterval = 0, screens: [DisplaySplit.Screen] = []
+  private var format = RFBPixelFormat.fullColor
+  private var split = DisplaySplit(), looked: TimeInterval = 0, drawn: TimeInterval = 0, screens: [DisplaySplit.Screen] = []
 
   /// `address` must come from `Tailnet.route`.
-  init(address: String, port: UInt16, lowData: Bool = false, area: CGRect? = nil, greeting: TimeInterval = RFBClient.greeting,
+  init(address: String, port: UInt16, saving: RemoteSaving = .off, scales: Bool = true, area: CGRect? = nil, seen: CGRect? = nil, need: CGFloat? = nil,
+       glass: CGSize = .zero, greeting: TimeInterval = RFBClient.greeting,
        onEvent: @escaping @MainActor @Sendable (Event) -> Void,
        onPicture: @escaping @MainActor @Sendable (Picture) -> Void,
        onCursor: @escaping @MainActor @Sendable (RemoteCursor) -> Void,
-       onScreens: @escaping @MainActor @Sendable ([DisplaySplit.Screen]) -> Void = { _ in }) {
-    self.onEvent = onEvent; self.onPicture = onPicture; self.onCursor = onCursor; self.onScreens = onScreens
-    greets = greeting; part = area; pause = lowData ? 0.2 : 0
-    format = lowData ? .thousands : .fullColor
+       onScreens: @escaping @MainActor @Sendable ([DisplaySplit.Screen]) -> Void = { _ in },
+       onReading: @escaping @MainActor @Sendable (RemoteReading) -> Void = { _ in }) {
+    self.onEvent = onEvent; self.onPicture = onPicture; self.onCursor = onCursor; self.onScreens = onScreens; self.onReading = onReading
+    greets = greeting; part = area; self.saving = saving; self.seen = seen; self.need = need; self.glass = glass
+    // Without scaling the colours are not changed on the way either: the plainest protocol there is.
+    if !scales { scaling = .off; stays = true }
     let tcp = NWProtocolTCP.Options()
     tcp.noDelay = true
     // A dropped network shows within seconds, so the session can come back.
@@ -117,41 +156,141 @@ final class RFBClient: @unchecked Sendable {
 
   // MARK: Input
 
+  /// Input goes before everything else that is sent, and never waits for a picture. Only a pointer that moves without a button, and
+  /// the many small steps of one scroll, are gathered for a few milliseconds: each costs a packet, and only the last counts.
   func sendPointer(x: UInt16, y: UInt16, buttons: UInt8) {
     var m = Data([5, buttons])
     m.appendUInt16BE(x); m.appendUInt16BE(y)
-    post(m)
     lock.withLock {
       pointer = (x, y)
       // Moving alone rarely changes the picture.
-      if buttons != 0 || held != 0 { watch.acted(at: Self.now) }
+      let moves = buttons == 0 && held == 0
+      if !moves { watch.acted(at: Self.now); acted = Self.now }
+      let drags = buttons != 0 && buttons == held
       held = buttons
+      if moves { if roll != nil { gather() }; move = m; later() } else {
+        gather(); line += m
+        // Every point of a line drawn with the pencil arrives, several to a packet.
+        if drags { later() } else { flush() }
+      }
     }
   }
 
   func sendScroll(_ s: RemoteScroll, x: UInt16, y: UInt16) {
-    post(s.appleMessage(x: x, y: y))
-    lock.withLock { pointer = (x, y); watch.acted(at: Self.now) }
+    lock.withLock {
+      pointer = (x, y); watch.acted(at: Self.now); acted = Self.now
+      let goesOn = s.phase == .changed || s.momentum == .continued
+      if goesOn, let r = roll, r.step.phase == s.phase, r.step.momentum == s.momentum {
+        var sum = s
+        sum.x += r.step.x; sum.y += r.step.y; sum.linesX += r.step.linesX; sum.linesY += r.step.linesY
+        roll = (sum, x, y); return later()
+      }
+      gather(); roll = (s, x, y)
+      if goesOn { later() } else { gather(); flush() }
+    }
   }
 
   func sendKey(_ keysym: UInt32, down: Bool) {
     var m = Data([4, down ? 1 : 0, 0, 0])
     m.appendUInt32BE(keysym)
-    post(m)
-    lock.withLock { watch.acted(at: Self.now) }
+    lock.withLock { watch.acted(at: Self.now); acted = Self.now; gather(); line += m; flush() }
   }
 
-  func refresh() { if let m = lock.withLock({ size.w > 0 ? wanted(incremental: false) : nil }) { post(m) } }
+  /// What waits, in its order, into the line. Under the lock, like the two below.
+  private func gather() {
+    if let m = move { line += m; move = nil }
+    if let r = roll { line += r.step.appleMessage(x: r.x, y: r.y); roll = nil }
+  }
+  private func flush() {
+    gather()
+    guard !line.isEmpty else { return }
+    post(line); line = Data(); flushed = Self.now
+  }
+  private func later() {
+    let wait = (saves ? 0.033 : 0.012) - (Self.now - flushed)
+    if wait <= 0 { return flush() }
+    guard !flushing else { return }
+    flushing = true
+    queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+      guard let self else { return }
+      lock.withLock { flushing = false; flush() }
+    }
+  }
+
+  // MARK: What to ask for
+
+  /// The part on the glass anew, whether it changed or not.
+  func refresh() { lock.withLock { if full.w > 0, scaled == nil { again() } } }
 
   /// Only this part from now on; nil = everything.
-  func show(_ area: CGRect?) { lock.withLock { part = area }; refresh() }
+  func show(_ area: CGRect?) { lock.withLock { part = area; seen = nil; need = nil; retarget(force: true) } }
 
-  /// The request for what is shown. Call it under the lock.
-  private func wanted(incremental: Bool) -> Data {
-    let whole = CGRect(x: 0, y: 0, width: Int(size.w), height: Int(size.h))
-    let a = part.map { $0.intersection(whole) }.flatMap { $0.width >= 1 && $0.height >= 1 ? $0.integral : nil } ?? whole
-    return Self.request(incremental: incremental, x: UInt16(a.minX), y: UInt16(a.minY), width: UInt16(a.width), height: UInt16(a.height))
+  /// What the view shows of the Mac now, in the Mac's pixels, and pixels of the glass for one of them.
+  func look(at area: CGRect, need n: CGFloat) { lock.withLock { seen = area; need = n; retarget() } }
+
+  func save(_ s: RemoteSaving) { lock.withLock { saving = s; turned() } }
+
+  /// All of these under the lock.
+  private var desk: CGRect { CGRect(x: 0, y: 0, width: full.w, height: full.h) }
+  private var shown: CGRect { part.map { $0.intersection(desk) }.flatMap { $0.width >= 1 && $0.height >= 1 ? $0 : nil } ?? desk }
+
+  private func onWire(_ a: CGRect, _ level: Int) -> CGRect {
+    let all = PictureAim.size(full.w, full.h, level), k = 1 / CGFloat(level)
+    let r = level == 1 ? a.integral : CGRect(x: a.minX * k, y: a.minY * k, width: a.width * k, height: a.height * k).integral
+    return r.intersection(CGRect(x: 0, y: 0, width: all.w, height: all.h))
   }
+
+  private func retarget(force: Bool = false) {
+    guard full.w > 0, gap == nil else { return }
+    let shown = shown, before = aim
+    let need = need ?? (glass.width > 0 ? min(glass.width / shown.width, glass.height / shown.height) : 1)
+    var now = aim
+    now.level = scaled?.level ?? level
+    aim = PictureAim.choose(shown: shown, seen: seen ?? shown, need: need, slow: saves, scales: scaling != .off, now: now)
+    if aim.level != now.level {
+      scaled = (aim.level, Self.now, 0)
+      post(Self.scale(1 / Double(aim.level)))
+      again()
+    } else if scaled != nil { if force || aim != before { again() } } else if force || !before.area.contains(aim.area) || before.level != aim.level {
+      again()
+    } else if aim != before, whole == nil {
+      post(changes())
+    }
+  }
+
+  /// Everything of what is kept up to date.
+  private func again() {
+    probed = nil // the Mac forgets that one now
+    whole = Whole(area: onWire(aim.area, scaled?.level ?? level), at: Self.now)
+    post(Self.request(false, whole!.area))
+  }
+  private func changes() -> Data { asked = Self.now; return Self.request(true, onWire(aim.area, level)) }
+
+  /// The next request, one at a time. On a slow way ten a second are plenty, unless he just did something.
+  private func ask() {
+    guard whole == nil, scaled == nil, gap == nil, probed == nil, !askedAhead else { return }
+    askedAhead = true
+    let wait = saves && Self.now - acted > 1.5 ? 0.1 - (Self.now - asked) : 0
+    guard wait > 0 else { return post(changes()) }
+    queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+      guard let self else { return }
+      lock.withLock { if whole == nil, scaled == nil, gap == nil { post(changes()) } }
+    }
+  }
+
+  /// Saving began or ended. Colours first, since the Mac may owe nothing when they change; the size follows.
+  private func turned() {
+    guard full.w > 0 else { return }
+    if miscoloured {
+      guard scaled == nil else { return } // one thing at a time: `check` comes back to it
+      probed = nil
+      let corner = CGRect(x: 0, y: 0, width: min(16, wire.w), height: min(16, wire.h))
+      gap = (corner, Self.now); whole = nil
+      post(Self.request(false, corner))
+    } else { retarget() }
+  }
+
+  private var miscoloured: Bool { !stays && gap == nil && full.w > 0 && (format == .thousands) != saves }
 
   private func post(_ m: Data) { connection.send(content: m, completion: .contentProcessed { _ in }) }
 
@@ -172,8 +311,10 @@ final class RFBClient: @unchecked Sendable {
     let kinds: Data
     do {
       guard try await take(12) == Data("RFB 003.889\n".utf8) else { throw RemoteFault.notAMac }
+      let t = Self.now
       try await send(Data("RFB 003.889\n".utf8))
       let count = Int(try await take(1)[0])
+      lock.withLock { meter.greeted(in: Self.now - t) }
       guard count > 0 else { throw RemoteFault.refused }
       kinds = try await take(count)
     } catch RemoteFault.lost { throw RemoteFault.notReady } // it hung up before it said anything of use
@@ -183,17 +324,22 @@ final class RFBClient: @unchecked Sendable {
     await onEvent(.signingIn)
     try await signIn(login)
 
+    let t = Self.now
     try await send(Data([1]))
     let head = try await take(24)
+    lock.withLock { meter.greeted(in: Self.now - t) }
     let w = try head.uint16BE(at: 0), h = try head.uint16BE(at: 2)
     let name = Int(try head.uint32BE(at: 20))
     guard name <= 4_096 else { throw RemoteFault.broken }
     _ = try await take(name)
     var screen = try RFBFrameBuffer(width: Int(w), height: Int(h))
     let zrle = try ZRLEDecoder(), zlib = try RFBZlibStream()
-    lock.withLock { size = (w, h) }
-
-    try await send(format.setPixelFormatMessage + Self.encodings + lock.withLock { wanted(incremental: false) })
+    lock.withLock {
+      full = (Int(w), Int(h)); wire = full
+      format = saves ? .thousands : .fullColor
+      post(format.setPixelFormatMessage + Self.encodings)
+      retarget(force: true)
+    }
     deadline.cancel()
     // It may have fired just now.
     if let f = lock.withLock({ late }) { throw f }
@@ -274,9 +420,13 @@ final class RFBClient: @unchecked Sendable {
   // MARK: Reading
 
   /// Exactly `n` bytes. Memory grows with what really arrived, never with what was announced.
-  private func take(_ n: Int) async throws -> Data {
+  /// `after` = about how many more follow in this update: when no more is left than arrives during one round trip, the next request
+  /// goes out. Earlier the Mac would answer with a picture that is old when it arrives, later the way would stand empty.
+  private func take(_ n: Int, after: Int? = nil) async throws -> Data {
     guard n > 0 else { return Data() }
-    while buffer.count - read < n {
+    while true {
+      if let after { let left = n - (buffer.count - read) + after; lock.withLock { if Double(max(left, 0)) <= (meter.delay ?? 1) * (meter.room ?? .infinity) { ask() } } }
+      guard buffer.count - read < n else { break }
       if read > 0 { buffer.removeSubrange(buffer.startIndex..<(buffer.startIndex + read)); read = 0 }
       buffer.append(try await chunk())
     }
@@ -292,7 +442,7 @@ final class RFBClient: @unchecked Sendable {
         if let d, !d.isEmpty { c.resume(returning: d) } else { c.resume(throwing: RemoteFault.lost) }
       }
     }
-    lock.withLock { watch.heard(at: Self.now) }
+    lock.withLock { watch.heard(at: Self.now); meter.got(d.count, at: Self.now) }
     return d
   }
 
@@ -305,14 +455,13 @@ final class RFBClient: @unchecked Sendable {
   // MARK: The picture
 
   private func update(_ screen: inout RFBFrameBuffer, _ zrle: ZRLEDecoder, _ zlib: RFBZlibStream) async throws {
+    let came = Self.now
     var left = Int(try await take(3).uint16BE(at: 1))
-    // The next request goes out before this one is unpacked: one round trip less on a slow way.
-    let rest = pause - (Self.now - asked)
-    if rest > 0 { try await Task.sleep(for: .seconds(rest)) }
-    asked = Self.now
-    try await send(lock.withLock { wanted(incremental: true) })
+    let open = left == 0xffff // the Mac did not count them
+    // Too early to be the answer to what was only just asked.
+    let answers = lock.withLock { askedAhead = false; return whole.map { came - $0.at >= (meter.delay ?? 0) * 0.7 } ?? false }
 
-    var area = CGRect.null
+    var area = CGRect.null, bytes = 0, rects = 0
     let probe = lock.withLock { probed }
     let before = probe.flatMap { screen.pixels(in: $0) }
     while left > 0 {
@@ -324,58 +473,119 @@ final class RFBClient: @unchecked Sendable {
       case 0, 1, 6, 16:
         // Before anything is read or unpacked for it.
         guard x + w <= screen.width, y + h <= screen.height else { throw RemoteFault.broken }
-        area = area.union(CGRect(x: x, y: y, width: w, height: h))
-        try await pixels(kind, x, y, w, h, &screen, zrle, zlib)
+        let here = CGRect(x: x, y: y, width: w, height: h)
+        area = area.union(here); rects += 1
+        if answers { lock.withLock { arrived(here) } }
+        bytes += try await pixels(kind, x, y, w, h, &screen, zrle, zlib) { n in open ? 0 : left * (bytes + n) / rects }
+        // A big change on a slow way is seen growing.
+        if left > 0, Self.now - drawn > 0.15 { draw(screen) }
       case -239: try await cursor(CGPoint(x: x, y: y), w, h)
-      case -223: // the desktop's size changed (a screen was plugged in or out)
-        try screen.resize(width: w, height: h)
-        lock.withLock { size = (UInt16(w), UInt16(h)); probed = nil; part = nil }
-        try await send(Self.request(incremental: false, width: UInt16(w), height: UInt16(h)))
-        area = CGRect(x: 0, y: 0, width: w, height: h)
+      case -223: try resized(w, h, &screen)
       case -224: left = 0 // that was the last one
       default: throw RemoteFault.broken
       }
     }
-    guard !area.isNull else { return }
     let stale = lock.withLock {
-      watch.pictureArrived()
-      defer { probed = nil }
+      if !area.isNull { meter.filled(bytes, in: Self.now - came); watch.pictureArrived() }
+      // The Mac owes nothing now: from here on it speaks in the new colours.
+      if let g = gap, !area.isNull, g.area.insetBy(dx: -8, dy: -8).contains(area) {
+        gap = nil; format = saves ? .thousands : .fullColor; recoloured = true
+        post(format.setPixelFormatMessage)
+        retarget(force: true)
+      }
+      defer { if let p = probed, area.contains(p) { probed = nil } }
       guard let probed, area.contains(probed) else { return false }
       return before != screen.pixels(in: probed)
     }
     // The Mac knew of a change it never told: there may be more elsewhere.
     if stale { refresh() }
+    lock.withLock { ask() }
+    guard !area.isNull else { return }
     findScreens(screen)
-    if let image = screen.makeImage() { show(Picture(image: image, size: CGSize(width: screen.width, height: screen.height))) }
+    draw(screen)
+  }
+
+  /// A piece of what was asked for whole. Under the lock.
+  private func arrived(_ r: CGRect) {
+    guard var w = whole else { return }
+    w.got = w.got.union(r)
+    // A pixel at the edge may be lost to rounding.
+    whole = w.got.insetBy(dx: -2, dy: -2).contains(w.area) ? nil : w
+  }
+
+  /// The picture has a new size: the one asked for, or the desk itself changed (a screen was plugged in or out). The Mac forgets
+  /// a request it had by then; one that reached it a moment later is answered right behind this.
+  private func resized(_ w: Int, _ h: Int, _ screen: inout RFBFrameBuffer) throws {
+    let kept = try lock.withLock { () -> Bool in
+      guard w > 0, h > 0 else { throw RemoteFault.broken }
+      defer { wire = (w, h) }
+      if let s = scaled {
+        let want = PictureAim.size(full.w, full.h, s.level)
+        if abs(w - want.w) <= 3, abs(h - want.h) <= 3 {
+          level = s.level; scaled = nil; scaling = .works
+          if level == 1 { full = (w, h) }
+          return true
+        }
+      }
+      if (w, h) == wire { return true }
+      full = (w * level, h * level); probed = nil; part = nil; seen = nil; need = nil; aim = PictureAim(level: level, area: desk); scaled = nil
+      return false
+    }
+    // What is there stays, larger or smaller, until the new one arrives.
+    if kept { try screen.rescale(width: w, height: h) } else { try screen.resize(width: w, height: h) }
+    let more = buffer.count > read, t = Self.now
+    lock.withLock {
+      probed = nil; gap = nil
+      let on = aim
+      retarget()
+      guard kept, whole != nil, scaled == nil, aim == on else { if scaled == nil { again() }; return }
+      if more { return }
+      queue.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+        guard let self else { return }
+        lock.withLock { if whole != nil, scaled == nil, watch.lastHeard <= t { again() } }
+      }
+    }
+    draw(screen)
+  }
+
+  private func draw(_ s: RFBFrameBuffer) {
+    drawn = Self.now
+    guard let image = s.makeImage() else { return }
+    show(Picture(image: image, size: lock.withLock { meter.showed(at: Self.now); return CGSize(width: full.w, height: full.h) }))
   }
 
   /// About once a second, and only while everything is shown (else the rest of the picture is old).
   private func findScreens(_ s: RFBFrameBuffer) {
-    guard Self.now - looked > 1, lock.withLock({ part == nil }) else { return }
+    let (all, size) = lock.withLock { (whole == nil && scaled == nil && aim.area == desk, full) }
+    guard all, Self.now - looked > 1 else { return }
     looked = Self.now
-    let found = split.look(at: s.rgba, width: s.width, height: s.height)
+    let found = split.look(at: s.rgba, width: s.width, height: s.height, full: size)
     guard found != screens else { return }
     screens = found
     Task { @MainActor [self] in if !lock.withLock({ stopped }) { onScreens(found) } }
   }
 
-  private func pixels(_ kind: Int32, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ screen: inout RFBFrameBuffer, _ zrle: ZRLEDecoder, _ zlib: RFBZlibStream) async throws {
+  private func pixels(_ kind: Int32, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ screen: inout RFBFrameBuffer, _ zrle: ZRLEDecoder, _ zlib: RFBZlibStream, after: (Int) -> Int) async throws -> Int {
     let count = w * h
     switch kind {
     case 1:
-      let from = try await take(4)
+      let from = try await take(4, after: after(4))
       try screen.applyCopyRect(sourceX: Int(try from.uint16BE(at: 0)), sourceY: Int(try from.uint16BE(at: 2)), destinationX: x, destinationY: y, width: w, height: h)
+      return 4
     case 0:
-      let raw = try await take(count * format.bytesPerPixel)
+      let n = count * format.bytesPerPixel
+      let raw = try await take(n, after: after(n))
       try screen.applyRGBA(x: x, y: y, width: w, height: h, pixels: format.rgbaData(from: raw, count: count))
+      return n
     default:
       let n = Int(try await take(4).uint32BE(at: 0))
       // Packed is never much longer than the plain pixels.
       guard n <= count * 5 + 1_048_576 else { throw RemoteFault.broken }
-      let packed = try await take(n)
+      let packed = try await take(n, after: after(n))
       let rgba = kind == 16 ? try zrle.decode(packed, width: w, height: h, format: format)
         : try format.rgbaData(from: zlib.decompress(packed, expectedSize: count * format.bytesPerPixel), count: count)
       try screen.applyRGBA(x: x, y: y, width: w, height: h, pixels: rgba)
+      return n
     }
   }
 
@@ -402,7 +612,9 @@ final class RFBClient: @unchecked Sendable {
       } }
       image = RFBFrameBuffer.makeImage(rgba: rgba, width: w, height: h, hasAlpha: true)
     }
-    let c = RemoteCursor(image: image, hotspot: spot, size: CGSize(width: w, height: h))
+    // The Mac scales its pointer with the picture.
+    let k = CGFloat(lock.withLock { level })
+    let c = RemoteCursor(image: image, hotspot: CGPoint(x: spot.x * k, y: spot.y * k), size: CGSize(width: CGFloat(w) * k, height: CGFloat(h) * k))
     Task { @MainActor [self] in if !lock.withLock({ stopped }) { onCursor(c) } }
   }
 
@@ -416,18 +628,61 @@ final class RFBClient: @unchecked Sendable {
     t.resume()
   }
 
+  private var ticks = 0
   private func check() {
-    let (step, p, s) = lock.withLock { (watch.check(at: Self.now), pointer, size) }
+    let t = Self.now
+    let step = lock.withLock { () -> LinkWatch.Step in
+      watch.delay = meter.delay ?? 0
+      if meter.judge(at: t) && saving == .auto || miscoloured && whole == nil { turned() }
+      overdue(t)
+      return watch.check(at: t)
+    }
     switch step {
     case .wait: break
+    // A request that got lost costs ten bytes to repeat, and the Mac answers only if something changed.
+    case .nudge: lock.withLock { if whole == nil, scaled == nil, gap == nil { post(changes()) } }
     case .probe:
-      let side: UInt16 = 192, w = min(side, s.w), h = min(side, s.h)
-      let x = min(p.x - min(p.x, side / 2), s.w - w), y = min(p.y - min(p.y, side / 2), s.h - h)
-      lock.withLock { probed = CGRect(x: Int(x), y: Int(y), width: Int(w), height: Int(h)) }
-      // Not incremental, so there has to be an answer even if nothing changed.
-      post(Self.request(incremental: false, x: x, y: y, width: w, height: h))
+      lock.withLock {
+        guard whole == nil, scaled == nil, gap == nil else { return }
+        let side = 192, w = min(side, wire.w), h = min(side, wire.h)
+        let x = min(max(Int(pointer.x) / level - side / 2, 0), wire.w - w), y = min(max(Int(pointer.y) / level - side / 2, 0), wire.h - h)
+        let r = CGRect(x: x, y: y, width: w, height: h)
+        probed = r
+        // Not incremental, so there has to be an answer even if nothing changed.
+        post(Self.request(false, r))
+      }
     case .giveUp: end() // the reading task reports it as lost
     }
+    ticks += 1
+    if ticks % 4 == 0 { read(t) }
+  }
+
+  /// Something asked for and not answered, while nothing else arrives either. Under the lock.
+  private func overdue(_ t: TimeInterval) {
+    let patience = max(2, 5 * (meter.delay ?? 0))
+    func late(_ at: TimeInterval) -> Bool { t - max(at, watch.lastHeard) > patience }
+    if let g = gap, late(g.at) { gap = nil; stays = true; retarget(force: true) } else if var s = scaled, late(s.at) {
+      if scaling == .works, s.tries < 3 {
+        s.tries += 1; s.at = t; scaled = s
+        post(Self.scale(1 / Double(s.level))); again()
+      } else { scaled = nil; scaling = .off; aim.level = level; retarget(force: true) }
+    } else if let w = whole, scaled == nil, late(w.at) {
+      if w.tries < 3 { again(); whole?.tries = w.tries + 1 } else { whole = nil; askedAhead = false; ask() }
+    }
+  }
+
+  /// Once a second: the system's figure for the way, and the gauge.
+  private func read(_ t: TimeInterval) {
+    let report = connection.startDataTransferReport()
+    queue.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+      guard let self else { return }
+      report.collect(queue: queue) { r in self.lock.withLock { self.meter.system(r.aggregatePathReport.transportSmoothedRTT) } }
+    }
+    let now = lock.withLock { () -> RemoteReading in
+      let r = meter.rates(at: t), a = onWire(shown, level)
+      return RemoteReading(delay: meter.delay, bytes: r.bytes, pictures: r.pictures, sent: a.size, whole: shown.size, saving: saves)
+    }
+    Task { @MainActor [self] in if !lock.withLock({ stopped }) { onReading(now) } }
   }
 
   // MARK: Messages
@@ -441,6 +696,16 @@ final class RFBClient: @unchecked Sendable {
     return m
   }()
 
+  /// Apple's own: the picture comes this much smaller, from the next desktop size on.
+  static func scale(_ s: Double) -> Data {
+    var m = Data([8, 0])
+    withUnsafeBytes(of: s.bitPattern.bigEndian) { m.append(contentsOf: $0) }
+    return m
+  }
+
+  private static func request(_ changes: Bool, _ a: CGRect) -> Data {
+    request(incremental: changes, x: UInt16(a.minX), y: UInt16(a.minY), width: UInt16(a.width), height: UInt16(a.height))
+  }
   static func request(incremental: Bool, x: UInt16 = 0, y: UInt16 = 0, width: UInt16, height: UInt16) -> Data {
     var m = Data([3, incremental ? 1 : 0])
     for v in [x, y, width, height] { m.appendUInt16BE(v) }

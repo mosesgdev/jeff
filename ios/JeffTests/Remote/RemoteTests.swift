@@ -9,7 +9,7 @@ import XCTest
   private let right = MacLogin(user: "alex", password: "geheim")
   private var macs: [FakeMac] = [], sessions: [RemoteSession] = []
 
-  override func setUp() async throws { Tailnet.loopback = true }
+  override func setUp() async throws { Tailnet.loopback = true; UserDefaults.standard.removeObject(forKey: "macScreenSaving") }
   override func tearDown() async throws {
     sessions.forEach { $0.disconnect() }; macs.forEach { $0.stop() }; sessions = []; macs = []
     Tailnet.loopback = false
@@ -26,7 +26,7 @@ import XCTest
   }
   func wait(_ what: String, _ seconds: Double = 6, _ ok: @escaping @MainActor () -> Bool) async throws {
     let end = Date.now + seconds
-    while !ok() { guard .now < end else { return XCTFail("nicht: \(what)") }; try await Task.sleep(for: .milliseconds(10)) }
+    while !ok() { guard .now < end else { return XCTFail("nicht: \(what), \(sessions.map { "\($0.phase)" })") }; try await Task.sleep(for: .milliseconds(10)) }
   }
   private func fault(_ f: (inout FakeMac.Plan) -> Void) async throws -> RemoteFault? {
     let s = session(try await mac(f))
@@ -319,18 +319,6 @@ extension RemoteTests {
     try await wait("wieder alles") { s.size == CGSize(width: 50, height: 48) && s.chosen == nil }
   }
 
-  func testSparingAsksForFewerColours() async throws {
-    UserDefaults.standard.removeObject(forKey: "macScreenLow")
-    let (m, s) = try await start { $0.first = FakeMac.update([FakeMac.rect(0, 0, 8, 8, 0, Data(count: 8 * 8 * 4))]) }
-    m.change { $0.first = FakeMac.update([FakeMac.rect(0, 0, 8, 8, 0, Data(count: 8 * 8 * 2))]) }
-    defer { UserDefaults.standard.removeObject(forKey: "macScreenLow") }
-    s.setLow(true)
-    try await wait("neu verbunden") { m.tries == 2 && s.phase == .connected }
-    let was = m.input.count
-    XCTAssertLessThan(m.input.count - was, 100)
-    try await Task.sleep(for: .milliseconds(300))
-    XCTAssertEqual(s.phase, .connected)
-  }
 
   func testPasteTypesEveryCharacterInOrder() async throws {
     let (m, s) = try await start()

@@ -165,7 +165,9 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   (over 200 characters or with line breaks only after a question, at most 10,000). "Mac entsperren" types his password and always asks
   first, since it lands in whatever field is active on the Mac. The Mac must be awake and logged in once after a restart (FileVault).
   With the Apple Pencil Alex clicks and draws at the exact place, but as with a mouse: Screen Sharing gets a place and a button,
-  no pressure and no tilt, and Jeff says so instead of faking it. Not on the web or in the Mac app (why: `DESIGN.md` §12 "MacBook-Bildschirm").
+  no pressure and no tilt, and Jeff says so instead of faking it. On a slow way (a Tailscale relay) clicking, typing and scrolling
+  must stay usable: Jeff then asks for fewer colours and a smaller picture by itself ("Sparsam: Automatisch"), sharp again where Alex
+  zooms in; An and Aus win. "Messwerte" shows delay, data, pictures and size, numbers only, never logged. Not on the web or in the Mac app (why: `DESIGN.md` §12 "MacBook-Bildschirm").
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.

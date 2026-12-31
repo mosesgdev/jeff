@@ -182,6 +182,24 @@ final class RemoteCanvasView: TouchSurfaceView {
             screenLayer.magnificationFilter = pointsPerPixel * traitCollection.displayScale > 3 ? .nearest : .linear
         }
         layoutPointer()
+        tellWhatIsSeen()
+    }
+
+    private var telling = false, pinching = false
+    /// Only what is on the glass is asked of the Mac. While the picture moves a few times a second, not with every frame.
+    private func tellWhatIsSeen() {
+        guard !telling, !pinching, session.size.width > 0, bounds.width > 0 else { return }
+        telling = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self else { return }
+            telling = false
+            let seen = bounds.intersection(screenRect), k = pointsPerPixel
+            guard !pinching, !seen.isEmpty, k > 0 else { return }
+            session.look(
+                at: CGRect(x: (seen.minX - screenRect.minX) / k, y: (seen.minY - screenRect.minY) / k, width: seen.width / k, height: seen.height / k),
+                need: k * max(traitCollection.displayScale, 1)
+            )
+        }
     }
 
     private func layoutPointer() {
@@ -335,9 +353,12 @@ final class RemoteCanvasView: TouchSurfaceView {
             pinchStartScale = scale
             pinchStartOffset = offset
             pinchAnchor = center
+            pinching = true
         case .pinchMoved(let change, let center):
             pinch(change, center: center)
         case .pinchEnded:
+            pinching = false
+            tellWhatIsSeen()
             if scale < 1.05 { setZoom(1, offset: .zero) }
             bringPointerIntoView()
 

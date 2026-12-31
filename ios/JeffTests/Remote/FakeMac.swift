@@ -22,6 +22,10 @@ final class FakeMac: @unchecked Sendable {
     var mute = false
     /// This many connections get the greeting and then no list of sign-ins; `hangsUp`: they are closed instead.
     var stalls = 0, hangsUp = false
+    /// A slow way in both directions, from the first byte on (SlowMac.swift); nil = as fast as this machine.
+    var line: Line.Kind?
+    /// Answers like the real Mac: only what was asked for, only what changed (SlowMac.swift).
+    var desk: Desk?
   }
   private let q = DispatchQueue(label: "fake-mac")
   private var listener: NWListener!
@@ -62,7 +66,7 @@ final class FakeMac: @unchecked Sendable {
   func say(_ d: Data) { q.sync { open.last?.send(content: d, completion: .contentProcessed { _ in }) } }
 
   private func serve(_ c: NWConnection) async throws {
-    let p = q.sync { all = 0; got = Data(); return plan }
+    let p = q.sync { all = 0; got = Data(); lines = lines.filter { $0.key != ObjectIdentifier(c) }; if let l = plan.line { lines[ObjectIdentifier(c)] = Line(c, l, q) }; return plan }
     if p.mute { return }
     try await send(Data(p.greeting.utf8), c)
     _ = try await take(12, c)
@@ -89,6 +93,7 @@ final class FakeMac: @unchecked Sendable {
     s.appendUInt32BE(p.nameLength ?? UInt32(p.name.count)); s.append(p.name)
     try await send(s, c)
     // Pixel format, encodings, the first request.
+    if let d = p.desk { defer { c.cancel() }; return try await d.serve(first: try await take(20 + FakeMac.encodings, c), read: { try await self.take($0, c) }, write: { try await self.send($0, c) }, heard: { m in self.q.sync { self.got.append(m) } }) }
     _ = try await take(20 + FakeMac.encodings + 10, c)
     try await send(p.first ?? Self.update([Self.solid(0, 0, p.width, p.height, [0, 0, 255])]), c)
     if p.drops { try await Task.sleep(for: .milliseconds(100)); c.cancel(); return }
@@ -122,12 +127,19 @@ final class FakeMac: @unchecked Sendable {
     }
     return d + v
   }
+  private var lines: [ObjectIdentifier: Line] = [:]
+  private func line(_ c: NWConnection) -> Line? { q.sync { lines[ObjectIdentifier(c)] } }
+  /// What the last connection got so far, in bytes.
+  var delivered: Int { q.sync { open.last.flatMap { lines[ObjectIdentifier($0)] }?.delivered ?? 0 } }
+
   private func send(_ d: Data, _ c: NWConnection) async throws {
+    if let l = line(c) { return try await l.send(d) }
     try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
       c.send(content: d, completion: .contentProcessed { e in if let e { k.resume(throwing: e) } else { k.resume() } })
     }
   }
   private func chunk(_ c: NWConnection, _ most: Int) async throws -> Data {
+    if let l = line(c) { let d = try await l.read(most); q.sync { all += d.count }; return d }
     let d: Data = try await withCheckedThrowingContinuation { k in
       c.receive(minimumIncompleteLength: 1, maximumLength: most) { d, _, _, e in
         if let d, !d.isEmpty { k.resume(returning: d) } else { k.resume(throwing: e ?? NWError.posix(.ENOTCONN)) }

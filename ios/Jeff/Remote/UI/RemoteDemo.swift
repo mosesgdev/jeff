@@ -19,7 +19,8 @@ extension RemoteSession {
         for l in 0..<15 { ("Zeile \(l + 1): Text zum Lesen am Bildschirm \(n + 1)" as NSString).draw(at: CGPoint(x: w.minX + 24, y: w.minY + 30 + CGFloat(l) * 38), withAttributes: [.font: UIFont.systemFont(ofSize: 22)]) }
       }
     }
-    demo(.connected, .init(image: i.cgImage!, size: i.size), screens: [.init(name: "Links", area: left), .init(name: "Rechts", area: right)])
+    demo(.connected, .init(image: i.cgImage!, size: i.size), screens: [.init(name: "Links", area: left), .init(name: "Rechts", area: right)],
+         reading: RemoteReading(delay: 0.148, bytes: 210_000, pictures: 6.5, sent: CGSize(width: 1784, height: 400), whole: i.size, saving: true))
   }
 }
 #endif

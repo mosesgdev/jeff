@@ -48,8 +48,15 @@ final class RemoteSession {
   /// The Mac's screens, when they can be told apart (Core/DisplaySplit.swift).
   private(set) var screens: [DisplaySplit.Screen] = []
   private(set) var chosen: DisplaySplit.Screen?
-  /// Fewer colours and fewer pictures, for a slow way (a Tailscale relay). Kept on this device.
-  private(set) var low = UserDefaults.standard.bool(forKey: "macScreenLow")
+  /// Fewer colours and a smaller picture for a slow way (a Tailscale relay): by itself, or as he set it. Kept on this device.
+  private(set) var saving = UserDefaults.standard.string(forKey: "macScreenSaving").flatMap(RemoteSaving.init) ?? .auto
+  /// The gauge's numbers, once a second and only while it is shown.
+  private(set) var reading: RemoteReading?
+  var gauges = false { didSet { if !gauges { reading = nil } } }
+  /// This Mac did not take the message for a smaller picture: not again until the next sign-in.
+  @ObservationIgnored private var scales = true
+  @ObservationIgnored private var seen: CGRect?
+  @ObservationIgnored private var need: CGFloat?
   @ObservationIgnored private var typing: Task<Void, Never>?
   /// The Mac's screen is there, or comes back.
   var open: Bool { was && [.connected, .again, .connecting, .signingIn].contains(phase) }
@@ -59,6 +66,7 @@ final class RemoteSession {
 
   func connect(host: String, port: UInt16 = 5900, login: MacLogin, signedIn: (() -> Void)? = nil) {
     close()
+    scales = true
     self.host = host; self.port = port; self.login = login; onSignedIn = signedIn
     phase = .connecting
     UIApplication.shared.isIdleTimerDisabled = true
@@ -75,6 +83,7 @@ final class RemoteSession {
     was = false; tries = 0; left = nil
     typing?.cancel(); typing = nil
     picture = nil; cursor = nil; hasPicture = false; area = .zero; screens = []; chosen = nil
+    seen = nil; need = nil; reading = nil
     modifiers = StickyModifiers()
     onPicture?()
     UIApplication.shared.isIdleTimerDisabled = false
@@ -103,7 +112,7 @@ final class RemoteSession {
   private func begin(_ address: String, _ login: MacLogin) {
     // A client that was replaced may still have something on its way.
     let mine = Mark()
-    let c = RFBClient(address: address, port: port, lowData: low, area: chosen?.area, greeting: greeting,
+    let c = RFBClient(address: address, port: port, saving: saving, scales: scales, area: chosen?.area, seen: seen, need: need, glass: Self.glass, greeting: greeting,
       onEvent: { [weak self] e in if let self, mine.is(self.client) { self.handle(e) } },
       onPicture: { [weak self] p in
         guard let self, mine.is(self.client) else { return }
@@ -112,7 +121,8 @@ final class RemoteSession {
         self.onPicture?()
       },
       onCursor: { [weak self] c in if let self, mine.is(self.client) { self.cursor = c; self.onCursor?() } },
-      onScreens: { [weak self] s in if let self, mine.is(self.client), self.chosen == nil { self.screens = s } })
+      onScreens: { [weak self] s in if let self, mine.is(self.client), self.chosen == nil { self.screens = s } },
+      onReading: { [weak self] r in if let self, mine.is(self.client), self.gauges { self.reading = r } })
     mine.client = c
     client = c
     c.start(login)
@@ -122,9 +132,10 @@ final class RemoteSession {
   private func show(_ p: RFBClient.Picture) {
     let whole = CGRect(origin: .zero, size: p.size)
     // A screen was plugged in or out: the one he chose may be gone.
-    if chosen != nil, whole != screensOf { chosen = nil; screens = []; client?.show(nil) }
+    if chosen != nil, abs(whole.width - screensOf.width) > 3 || abs(whole.height - screensOf.height) > 3 { chosen = nil; screens = []; client?.show(nil) }
     screensOf = whole
-    if let c = chosen, let part = p.image.cropping(to: c.area) {
+    let k = CGFloat(p.image.width) / max(p.size.width, 1)
+    if let c = chosen, let part = p.image.cropping(to: CGRect(x: c.area.minX * k, y: c.area.minY * k, width: c.area.width * k, height: c.area.height * k).integral) {
       picture = RFBClient.Picture(image: part, size: c.area.size); area = c.area
     } else { picture = p; area = whole }
   }
@@ -133,18 +144,31 @@ final class RemoteSession {
   /// One screen or, with nil, all of them. Only that part is asked for from now on.
   func choose(_ s: DisplaySplit.Screen?) {
     guard chosen != s else { return }
-    chosen = s
+    chosen = s; seen = nil; need = nil
     client?.show(s?.area)
     #if DEBUG
     if client == nil, let demoWhole { show(demoWhole); onPicture?() }
     #endif
   }
 
-  func setLow(_ on: Bool) {
-    guard low != on else { return }
-    low = on; UserDefaults.standard.set(on, forKey: "macScreenLow")
-    // Colours are agreed on at the start of a connection.
-    if was, login != nil, left == nil { phase = .again; tries = 0; dial() }
+  func save(_ s: RemoteSaving) {
+    guard saving != s else { return }
+    saving = s; UserDefaults.standard.set(s.rawValue, forKey: "macScreenSaving")
+    client?.save(s)
+  }
+
+  /// The view shows this part of `size`, with so many pixels of the glass for one of the Mac's. Only that is asked for.
+  func look(at part: CGRect, need n: CGFloat) {
+    let there = part.offsetBy(dx: area.minX, dy: area.minY)
+    guard area.width > 0, there != seen || n != need else { return }
+    seen = there; need = n
+    client?.look(at: there, need: n)
+  }
+  /// This device's screen in its own pixels, until the view has been laid out.
+  private static var glass: CGSize {
+    guard let s = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first else { return .zero }
+    let b = s.coordinateSpace.bounds.size, k = s.traitCollection.displayScale
+    return CGSize(width: b.width * k, height: b.height * k)
   }
 
   private func handle(_ e: RFBClient.Event) {
@@ -158,6 +182,9 @@ final class RemoteSession {
   }
 
   private func failed(_ f: RemoteFault) {
+    // It hung up, or sent nonsense, over the smaller picture: once more without. The sign-in was right a moment ago.
+    let tooNew = was && scales && client.map { $0.scalingInDoubt || f == .broken && $0.usesNew } == true
+    if tooNew { scales = false }
     hangUp()
     // Nothing of the login was sent yet, so trying again cannot lock it.
     if !was, f == .notReady, tries < 2 {
@@ -166,7 +193,7 @@ final class RemoteSession {
       return
     }
     // Only a dropped network is worth another try by itself; never a login, or the Mac locks it.
-    guard was, f.retry || f == .sharingOff, tries < Self.attempts else {
+    guard was, tooNew || f.retry || f == .sharingOff, tries < Self.attempts else {
       close(); phase = .failed(f)
       return
     }
@@ -299,7 +326,8 @@ final class RemoteSession {
   #if DEBUG
   @ObservationIgnored private var demoWhole: RFBClient.Picture?
   /// Pictures of the screens without a Mac.
-  func demo(_ p: Phase, _ picture: RFBClient.Picture?, screens: [DisplaySplit.Screen] = []) {
+  func demo(_ p: Phase, _ picture: RFBClient.Picture?, screens: [DisplaySplit.Screen] = [], reading: RemoteReading? = nil) {
+    self.reading = reading
     self.screens = screens; screensOf = CGRect(origin: .zero, size: picture?.size ?? .zero)
     demoWhole = picture; self.picture = picture; area = CGRect(origin: .zero, size: picture?.size ?? .zero); hasPicture = picture != nil; was = picture != nil; phase = p; onPicture?()
   }

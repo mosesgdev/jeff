@@ -1520,8 +1520,13 @@ Seitenleiste, "MacBook-Bildschirm" in the Einstellungen (iPad: Alex's face). It 
 - **The desk is black and always dark**, whatever the app's theme: next to the Mac's picture any other ground would be read
   as part of it. The bar stands beside the picture and never on it (the Mac's menu bar is there): on top, on an iPhone
   held sideways at the left edge. Trennen, Ganzer Bildschirm (only when zoomed), Tastatur, "…". Nothing else floats.
-- **"…":** Bildschirm (Alle, Links, Rechts; only when two can be told apart), Trackpad, Sparsam, Text einfügen, Mac
-  entsperren, Bild neu laden, Gesten. The gestures are explained there and not over the picture.
+- **"…":** Bildschirm (Alle, Links, Rechts; only when two can be told apart), Trackpad, Sparsam (Automatisch, An, Aus), Messwerte,
+  Text einfügen, Mac entsperren, Bild neu laden, Gesten. The gestures are explained there and not over the picture.
+- **Messwerte** (off): one quiet line under the picture, never on it: "148 ms · 1,7 Mbit/s · 6,5 Bilder/s · 1512 × 982 von
+  3024 × 1964 · Sparsam", once a second, digits of equal width. Where it is narrow the "von …" goes first. Until the first
+  figures "Misst …". Numbers only, nothing of the screen, kept nowhere.
+- **A smaller picture never moves anything:** size, zoom and pointer stay when the Mac sends fewer pixels. What is there stays, softer
+  or sharper, until the new picture covers it; it never goes black in between. A big change over a slow way is seen growing.
 - **Keys the touch keyboard lacks** (⌘ ⌥ ⌃ ⇧ Esc Tab, arrows, ⌦, ↩) are one row over the keyboard, 44 pt each. A modifier
   counts for the next key or click (filled), a second tap holds it (underlined).
 - **Apple Pencil (iPad):** the tip is the left button exactly where it is, in both modes; the fingers go on moving, zooming and

@@ -13,12 +13,14 @@ struct DisplaySplit {
   /// pictures so far: a dark window at the edge must not look like the end of the screen for good.
   private var columns: [ClosedRange<Int>?] = [], rows: [ClosedRange<Int>?] = []
 
-  mutating func look(at rgba: Data, width w: Int, height h: Int) -> [Screen] {
+  /// `full` = the desk's own size when the picture is a smaller one of it; the screens are always given in the desk's pixels.
+  mutating func look(at rgba: Data, width pw: Int, height ph: Int, full: (w: Int, h: Int)? = nil) -> [Screen] {
+    let (w, h) = full ?? (pw, ph)
     if size != (w, h) { size = (w, h); columns = Array(repeating: nil, count: w / Self.step); rows = Array(repeating: nil, count: h / Self.step) }
-    guard columns.count > 8, rows.count > 8, rgba.count >= w * h * 4 else { return [] }
+    guard columns.count > 8, rows.count > 8, rgba.count >= pw * ph * 4, pw > 0, ph > 0 else { return [] }
     rgba.withUnsafeBytes { p in
       for r in rows.indices { for c in columns.indices {
-        let o = (r * Self.step * w + c * Self.step) * 4
+        let o = (r * Self.step * ph / h * pw + c * Self.step * pw / w) * 4
         guard Int(p[o]) + Int(p[o + 1]) + Int(p[o + 2]) > 12 else { continue }
         columns[c] = Self.wider(columns[c], r); rows[r] = Self.wider(rows[r], c)
       } }

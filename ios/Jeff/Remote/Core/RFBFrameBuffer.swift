@@ -41,6 +41,23 @@ struct RFBFrameBuffer {
         self = try RFBFrameBuffer(width: width, height: height)
     }
 
+    /// The same picture in another size, within the same limits.
+    mutating func rescale(width: Int, height: Int) throws {
+        guard width != self.width || height != self.height else { return }
+        var next = try RFBFrameBuffer(width: width, height: height)
+        if let image = makeImage() {
+            next.rgba.withUnsafeMutableBytes { bytes in
+                let context = CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                )
+                context?.interpolationQuality = .low
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+        }
+        self = next
+    }
+
     mutating func applyRGBA(
         x: Int,
         y: Int,
