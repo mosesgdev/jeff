@@ -47,6 +47,8 @@ final class RemoteCanvasView: TouchSurfaceView {
     private let session: RemoteSession
     private let controller: CanvasController
     private let screenLayer = CALayer()
+    /// The last whole picture, under a streamed part: moving about shows something at once.
+    private let backLayer = CALayer()
     private let pointerLayer = CALayer()
 
     private var scale: CGFloat = 1
@@ -54,6 +56,7 @@ final class RemoteCanvasView: TouchSurfaceView {
     private var pointer: CGPoint = .zero
     private var laidOutArea: CGRect = .zero
     private var laidOutBounds: CGSize = .zero
+    private var laidOutSpot: CGRect?
 
     private var pinchStartScale: CGFloat = 1
     private var pinchStartOffset: CGSize = .zero
@@ -85,6 +88,7 @@ final class RemoteCanvasView: TouchSurfaceView {
         pointerLayer.shadowOpacity = 0.4
         pointerLayer.shadowRadius = 1.5
         pointerLayer.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(backLayer)
         layer.addSublayer(screenLayer)
         layer.addSublayer(pointerLayer)
         onAction = { [weak self] action in
@@ -105,7 +109,7 @@ final class RemoteCanvasView: TouchSurfaceView {
 
     /// At once, not with SwiftUI's next pass: iOS photographs the app for the switcher right after this.
     private func cover(_ on: Bool) {
-        withoutAnimation { screenLayer.isHidden = on; pointerLayer.isHidden = on || session.picture == nil }
+        withoutAnimation { screenLayer.isHidden = on; backLayer.isHidden = on; pointerLayer.isHidden = on || session.picture == nil }
         if on { stopMotion(); cancelTouches(); dropPencil(at: ProcessInfo.processInfo.systemUptime); button(0) }
     }
 
@@ -139,7 +143,12 @@ final class RemoteCanvasView: TouchSurfaceView {
     }
 
     private func frameChanged() {
-        withoutAnimation { screenLayer.contents = session.picture?.image }
+        withoutAnimation {
+            if session.spot == nil || session.area != laidOutArea { backLayer.contents = nil }
+            if session.spot != nil, laidOutSpot == nil, session.area == laidOutArea { backLayer.contents = screenLayer.contents }
+            screenLayer.contents = session.picture?.image
+            if session.spot != laidOutSpot { laidOutSpot = session.spot; placeScreen() }
+        }
         guard session.area != laidOutArea else { return }
         laidOutArea = session.area
         pointer = CGPoint(x: session.size.width / 2, y: session.size.height / 2)
@@ -177,12 +186,18 @@ final class RemoteCanvasView: TouchSurfaceView {
 
     private func layoutScreen() {
         withoutAnimation {
-            screenLayer.frame = screenRect
+            placeScreen()
             // Show real pixels once they are larger than the screen's own.
             screenLayer.magnificationFilter = pointsPerPixel * traitCollection.displayScale > 3 ? .nearest : .linear
         }
         layoutPointer()
         tellWhatIsSeen()
+    }
+
+    private func placeScreen() {
+        let all = screenRect, k = pointsPerPixel
+        backLayer.frame = all
+        screenLayer.frame = laidOutSpot.map { CGRect(x: all.minX + $0.minX * k, y: all.minY + $0.minY * k, width: $0.width * k, height: $0.height * k) } ?? all
     }
 
     private var telling = false, pinching = false

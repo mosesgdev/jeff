@@ -37,6 +37,8 @@ private struct RemoteSignIn: View {
   @State private var password = ""
   @State private var keep = false
   @State private var saved = false
+  /// Paired with "Jeff Bildschirm" there: the stream needs no name and password.
+  @State private var paired = false
   @State private var asked = false
   @State private var note: String?
   @FocusState private var focus: Field?
@@ -62,6 +64,11 @@ private struct RemoteSignIn: View {
           TextField("Adresse", text: $kept, prompt: Text(Self.preset("JeffMacHost").isEmpty ? "100.…" : Self.preset("JeffMacHost")))
             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focus, equals: .host)
         } header: { Text("Adresse in Tailscale") }
+        if paired, !saved {
+          Section {
+            Button("Mit gekoppeltem MacBook verbinden") { Task { await useSaved() } }.disabled(session.busy).accessibilityIdentifier("macStream")
+          } footer: { Text("Der schnelle Stream braucht kein Passwort. Für den Sperrbildschirm meldest du dich unten an.") }
+        }
         if saved {
           Section {
             Button("Mit gespeicherter Anmeldung verbinden") { Task { await useSaved() } }.disabled(session.busy)
@@ -88,12 +95,13 @@ private struct RemoteSignIn: View {
     }
     .onAppear {
       if user.isEmpty { user = Self.preset("JeffMacUser") }
-      saved = MacLoginStore.has(host)
+      look()
       // Kept: straight to the face, but only on the way in, never again after a failure.
-      if saved, !asked, session.phase == .idle { asked = true; Task { await useSaved() } }
+      if saved || paired, !asked, session.phase == .idle { asked = true; Task { await useSaved() } }
     }
-    .onChange(of: host) { saved = MacLoginStore.has(host) }
+    .onChange(of: host) { look() }
   }
+  private func look() { saved = MacLoginStore.has(host); paired = StreamPinStore.has(host) }
 
   @ViewBuilder private var foot: some View {
     HStack(spacing: T.gapBar) {
@@ -118,16 +126,25 @@ private struct RemoteSignIn: View {
     focus = nil; note = nil
     let login = MacLogin(user: user.trimmingCharacters(in: .whitespaces), password: password), host = host, keep = keep
     password = ""
-    session.connect(host: host, login: login) {
-      guard keep else { return }
-      // Without Face ID, Touch ID or a code there is no safe place: then it is not kept, and he types it next time.
-      do { try MacLoginStore.save(login, for: host) } catch { session.keepFailed = true }
+    let go = { (pin: StreamPin?) in
+      session.connect(host: host, login: login, pin: pin) {
+        guard keep else { return }
+        // Without Face ID, Touch ID or a code there is no safe place: then it is not kept, and he types it next time.
+        do { try MacLoginStore.save(login, for: host) } catch { session.keepFailed = true }
+      }
     }
+    // Paired: the stream comes back by itself once he has unlocked the Mac. Without his face it stays with Screen Sharing.
+    if paired { Task { go(try? await StreamPinStore.load(host)) } } else { go(nil) }
   }
 
   private func useSaved() async {
     note = nil
-    do { session.connect(host: host, login: try await MacLoginStore.load(host)) } catch MacLoginStore.Failure.cancelled {} catch MacLoginStore.Failure.gone {
+    // One look for both: what the stream needs, and the login for when it is not there.
+    let face = FaceVault.Face(), pin: StreamPin?
+    do { pin = paired ? try await StreamPinStore.load(host, face) : nil } catch FaceVault.Failure.cancelled { return } catch { pin = nil; paired = StreamPinStore.has(host) }
+    if !saved, let pin { return session.connect(host: host, login: nil, pin: pin) }
+    guard saved else { note = "Die Kopplung gilt nicht mehr. Melde dich an und kopple neu."; return }
+    do { session.connect(host: host, login: try await MacLoginStore.load(host, face), pin: pin) } catch FaceVault.Failure.cancelled {} catch FaceVault.Failure.gone {
       MacLoginStore.delete(host); saved = false
       note = "Die gespeicherte Anmeldung gilt nicht mehr. Gib das Passwort neu ein."
     } catch { note = "Face ID oder Touch ID ging gerade nicht. Versuch es noch einmal oder lösch die Anmeldung und tipp das Passwort." }
@@ -147,7 +164,7 @@ struct RemoteDesk: View {
   @AppStorage("macScreenTrackpad") private var trackpad = false
   /// Delay, data, pictures and size under the picture. Kept on this device.
   @AppStorage("macScreenGauge") private var gauge = false
-  private enum Ask { case unlock, paste(String) }
+  private enum Ask { case unlock, unpair, paste(String) }
   @Environment(\.verticalSizeClass) private var high
   @Environment(\.accessibilityReduceMotion) private var still
 
@@ -158,6 +175,7 @@ struct RemoteDesk: View {
     layout {
       bar(side)
       VStack(spacing: 0) {
+        if let n = session.news { RemoteNews(session: session, news: n).transition(.opacity) }
         RemoteCanvas(session: session, controller: canvas, mode: trackpad ? .trackpad : .touch)
           .overlay { cover }
           .clipped()
@@ -178,12 +196,14 @@ struct RemoteDesk: View {
     .alert(askTitle, isPresented: $showAsk, presenting: ask) { a in
       switch a {
       case .unlock: Button("Passwort tippen") { session.unlock() }
+      case .unpair: Button("Kopplung löschen", role: .destructive) { session.unpair() }
       case .paste(let t): Button("Tippen") { session.paste(t) }
       }
       Button("Abbrechen", role: .cancel) {}
     } message: { a in
       switch a {
       case .unlock: Text("Nur am Sperrbildschirm. Jeff tippt dein Mac-Passwort in das Feld, das am Mac gerade aktiv ist, und drückt den Zeilenschalter.")
+      case .unpair: Text("Der schnelle Stream geht dann erst nach neuem Koppeln wieder. Die Bildschirmfreigabe bleibt. Nimm das \(Device.kind) auch am Mac in Jeff Bildschirm von der Liste.")
       case .paste(let t): Text(Self.pasteNote(t))
       }
     }
@@ -192,7 +212,7 @@ struct RemoteDesk: View {
     }
   }
 
-  private var askTitle: String { if case .unlock = ask { "Mac entsperren?" } else { "Text am Mac tippen?" } }
+  private var askTitle: String { switch ask { case .unlock: "Mac entsperren?"; case .unpair: "Kopplung löschen?"; default: "Text am Mac tippen?" } }
   static func pasteNote(_ t: String) -> String {
     let cut = t.count > RemoteSession.most ? " Nur die ersten 10.000 kommen an." : ""
     return "\(t.count.formatted(.number.locale(Locale(identifier: "de")))) Zeichen in das Feld, das am Mac gerade aktiv ist. Zeilenumbrüche tippt Jeff mit Umschalt und Zeilenschalter.\(cut)"
@@ -217,7 +237,11 @@ struct RemoteDesk: View {
         .contentTransition(still ? .opacity : .symbolEffect(.replace))
         .accessibilityIdentifier("macKeyboard")
       Menu {
-        if !session.screens.isEmpty {
+        if session.way == .stream, session.streams.count > 1 {
+          Picker("Bildschirm", selection: Binding(get: { session.streamedScreen ?? 0 }, set: { id in if let s = session.streams.first(where: { $0.id == id }) { session.choose(stream: s) } })) {
+            ForEach(session.streams, id: \.id) { Label($0.name, systemImage: "display").tag($0.id) }
+          }
+        } else if !session.screens.isEmpty {
           Picker("Bildschirm", selection: Binding(get: { session.chosen?.name ?? "" }, set: { n in session.choose(session.screens.first { $0.name == n }) })) {
             Label("Alle Bildschirme", systemImage: "rectangle.split.2x1").tag("")
             ForEach(session.screens, id: \.name) { Label($0.name, systemImage: "display").tag($0.name) }
@@ -225,17 +249,21 @@ struct RemoteDesk: View {
         }
         Section {
           Toggle("Trackpad", systemImage: "rectangle.and.hand.point.up.left", isOn: $trackpad)
-          Picker(selection: Binding(get: { session.saving }, set: { session.save($0) })) {
+          if session.paired { Toggle("Schneller Stream", systemImage: "bolt", isOn: Binding(get: { session.wantsStream }, set: { session.stream($0) })) } else {
+            Button("Schnellen Stream einrichten", systemImage: "bolt") { session.pair() }
+          }
+          if session.way == .sharing { Picker(selection: Binding(get: { session.saving }, set: { session.save($0) })) {
             Text("Automatisch").tag(RemoteSaving.auto); Text("An").tag(RemoteSaving.on); Text("Aus").tag(RemoteSaving.off)
-          } label: { Label("Sparsam", systemImage: "tortoise") }.pickerStyle(.menu)
+          } label: { Label("Sparsam", systemImage: "tortoise") }.pickerStyle(.menu) }
           Toggle("Messwerte", systemImage: "gauge.with.needle", isOn: $gauge)
         }
         Section {
           Button("Text einfügen", systemImage: "doc.on.clipboard", action: paste)
-          Button("Mac entsperren", systemImage: "lock.open") { ask = .unlock; showAsk = true }
+          if session.way == .sharing { Button("Mac entsperren", systemImage: "lock.open") { ask = .unlock; showAsk = true } }
         }
         Button("Bild neu laden", systemImage: "arrow.clockwise") { session.refresh() }
         Button("Gesten", systemImage: "hand.tap") { help = true }
+        if session.paired { Button("Kopplung löschen", systemImage: "minus.circle", role: .destructive) { ask = .unpair; showAsk = true } }
       } label: { RoundIcon(icon: "ellipsis") }
       .accessibilityLabel("Mehr")
     }
@@ -256,12 +284,56 @@ struct RemoteDesk: View {
   }
 }
 
+/// What the stream has to say, in a line between the bar and the picture: it never covers the Mac, where he confirms the digits.
+struct RemoteNews: View {
+  let session: RemoteSession
+  let news: RemoteSession.News
+  var body: some View {
+    // Beside each other where there is room, else the buttons under the words.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: T.gapBar) { words.fixedSize(); Spacer(minLength: 0); buttons }
+      VStack(alignment: .leading, spacing: T.s1) { words; HStack(spacing: T.gapBar) { Spacer(minLength: 0); buttons } }
+    }
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .padding(.horizontal, T.pad).padding(.vertical, T.s1).frame(maxWidth: .infinity).background(T.ground)
+    .accessibilityElement(children: .contain).accessibilityIdentifier("macNews")
+    .task(id: news) {
+      guard news == .paired else { return }
+      try? await Task.sleep(for: .seconds(4))
+      if !Task.isCancelled, session.news == .paired { session.dismissNews() }
+    }
+  }
+  @ViewBuilder private var words: some View {
+    switch news {
+    case .searching: HStack(spacing: T.gap) { Spinner(size: 16); line("Sucht Jeff Bildschirm am MacBook …") }
+    case .code(let c): HStack(spacing: T.gapBar) { digits(c); line("Steht am MacBook derselbe Code?") }
+    case .confirmed(let c): HStack(spacing: T.gapBar) { digits(c); line("Klick jetzt am MacBook auf „Ja, koppeln“.") }
+    case .paired: line("Gekoppelt. Der Stream startet …")
+    case .note(let t): line(t)
+    }
+  }
+  private func line(_ t: String) -> some View { Text(t).font(T.ui).foregroundStyle(T.ink).fixedSize(horizontal: false, vertical: true) }
+  private func digits(_ c: String) -> some View {
+    Text(c).font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(T.ink).fixedSize().accessibilityLabel(c.map { String($0) }.joined(separator: " "))
+  }
+  @ViewBuilder private var buttons: some View {
+    switch news {
+    case .code:
+      Button("Nein") { session.dismissNews() }.buttonStyle(PillButtonStyle(primary: false))
+      Button("Ja") { session.confirmPair() }.buttonStyle(PillButtonStyle()).accessibilityIdentifier("macPairYes")
+    case .searching, .confirmed: Button("Abbrechen") { session.dismissNews() }.buttonStyle(PillButtonStyle(primary: false))
+    case .paired: EmptyView()
+    case .note: Button("Schließen") { session.dismissNews() }.buttonStyle(PillButtonStyle(primary: false))
+    }
+  }
+}
+
 /// How the way to the Mac is doing, in one line under the picture (never on it). Numbers only, gone with the screen.
 struct RemoteGauge: View {
   let session: RemoteSession
   var body: some View {
     let r = session.reading
-    ViewThatFits(in: .horizontal) { line(Self.words(r, long: true)); line(Self.words(r, long: false)) }
+    ViewThatFits(in: .horizontal) { line(Self.words(r, long: true) + way); line(Self.words(r, long: false) + way) }
       .font(.caption.monospacedDigit()).foregroundStyle(T.ink2).lineLimit(1)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       .padding(.horizontal, T.pad).padding(.vertical, T.s1).frame(maxWidth: .infinity)
@@ -269,6 +341,7 @@ struct RemoteGauge: View {
       .accessibilityElement(children: .ignore).accessibilityLabel("Messwerte").accessibilityValue(Self.words(r, long: true).joined(separator: ", "))
       .accessibilityIdentifier("macGauge")
   }
+  private var way: [String] { session.way == .stream ? ["Stream"] : [] }
   private func line(_ w: [String]) -> some View { Text(w.joined(separator: " · ")).minimumScaleFactor(0.8) }
 
   static func words(_ r: RemoteReading?, long: Bool) -> [String] {

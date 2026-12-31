@@ -158,7 +158,7 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   commands, voice). Zusagen, Termine, Fokuszeit and "Wie war dein Tag?" are behind "Heute", by the web's rules
   (`Core/Tag.swift` = `web/src/lib/heute.ts`; change both together). The iPad's tab "Jeff" is the same page. `DESIGN.md` §12.
 - **MacBook-Bildschirm (Alex, 31 Dec; iPhone and iPad only):** Alex sees and controls his MacBook from the app, through macOS's own
-  Bildschirmfreigabe; nothing of Jeff runs on the Mac for it. The device talks to the Mac directly, only through Tailscale, never
+  Bildschirmfreigabe, or faster through the small program "Jeff Bildschirm" on the Mac. The device talks to the Mac directly, only through Tailscale, never
   through Jeff's server. The app refuses every address outside the tailnet. The password goes only to the Mac; it is kept only if Alex
   asks, in this device's keychain behind Face ID or Touch ID, without sync. In the background the picture is covered and the
   connection ends; back within 5 minutes it returns by itself, later Alex signs in again. "Text einfügen" types the text
@@ -168,6 +168,12 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   no pressure and no tilt, and Jeff says so instead of faking it. On a slow way (a Tailscale relay) clicking, typing and scrolling
   must stay usable: Jeff then asks for fewer colours and a smaller picture by itself ("Sparsam: Automatisch"), sharp again where Alex
   zooms in; An and Aus win. "Messwerte" shows delay, data, pictures and size, numbers only, never logged. Not on the web or in the Mac app (why: `DESIGN.md` §12 "MacBook-Bildschirm").
+  **Schneller Stream:** Bildschirmfreigabe always stays as it is and is the way back: when the stream stalls, its program is not running or
+  the Mac is locked, Jeff goes over to it by itself, with the login still in memory, and returns when the stream works. Without a
+  login in memory it says so and offers the sign-in. Each device is paired on its own, with six digits compared and confirmed on the
+  Mac's screen and on the device; the key sits behind Face ID or Touch ID. On the Mac a device is taken off the list at once, also in the middle.
+  While somebody watches, the Mac shows who, with "Beenden"; ended there, or taken over by another device, nothing dials again by
+  itself. Alex gives macOS's two permissions himself; Jeff never sets or works around them. Nothing of picture, input or keys is logged.
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.

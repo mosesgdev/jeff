@@ -69,6 +69,11 @@ enum Tailnet {
     return isInside(Path(remote: String(remote.prefix { $0 != "%" }), local: l, interface: interfaces()[l]))
   }
 
+  /// This device's own address in the tailnet, the only one the Mac's program listens on (screen/).
+  static func own() -> String? {
+    interfaces().filter { $0.value.hasPrefix("utun") && !$0.key.contains(":") && isAddress($0.key) }.keys.sorted().first
+  }
+
   private static func paths(to host: String, port: UInt16, _ names: [String: String]) -> [Path] {
     var hints = addrinfo()
     hints.ai_family = AF_UNSPEC

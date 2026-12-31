@@ -65,6 +65,16 @@ import XCTest
     s.demo(.connecting, nil); try await Task.sleep(for: .milliseconds(300)); try shot(w, "verbindet")
   }
 
+  func testWhatTheStreamSays() async throws {
+    let s = RemoteSession(), w = try window(RemoteDesk(session: s)); defer { w.isHidden = true }
+    let read = RemoteReading(delay: 0.148, bytes: 310_000, pictures: 24, sent: CGSize(width: 1890, height: 1228), whole: CGSize(width: 3024, height: 1964))
+    UserDefaults.standard.set(true, forKey: "macScreenGauge"); defer { UserDefaults.standard.removeObject(forKey: "macScreenGauge") }
+    for (n, news) in [("suche", RemoteSession.News.searching), ("code", .code("482 913")), ("bestaetigt", .confirmed("482 913")), ("gesperrt", .note("Das MacBook ist gesperrt. Du siehst es über die Bildschirmfreigabe."))] {
+      s.demo(.connected, Self.desk(), reading: read, news: news, way: n == "suche" ? .stream : .sharing)
+      try await Task.sleep(for: .milliseconds(400)); try shot(w, "stream-\(n)")
+    }
+  }
+
   func testTheKeysOverTheKeyboard() async throws {
     let s = RemoteSession(); s.tap(.command)
     let w = try window(VStack { Spacer(); RemoteKeyRow(session: s) {} }.background(.black).preferredColorScheme(.dark)); defer { w.isHidden = true }

@@ -12,6 +12,8 @@ Read README.md and docs/ARCHITECTURE.md first.
   (one repo per Bereich).
 - WhatsApp: `services/whatsapp` (launchd `dev.mosesgdev.jeff.whatsapp` on mini1, 127.0.0.1:4320, state in
   `WA_DATA`, set from `deploy/local.env`). Exactly one process may hold the pairing: never start a second one.
+- "Jeff Bildschirm" (`screen/`, the MacBook's screen as a video stream for the iPhone app) runs on the MacBook:
+  `scripts/make-screen.sh` builds, signs and installs it, and never starts it (see `screen/README.md`).
 - Hermes gets Jeff's tools from the plugin `hermes-plugin/jeff` (linked into mini1's Hermes by the deploy;
   a changed plugin needs a Hermes gateway restart).
 - Older predecessor apps are retired; Jeff (neu) is the only app. Don't build on or revive the old ones.

@@ -25,6 +25,8 @@ enum RemoteFault: Error, Equatable, Sendable {
   case lost
   /// The server's data made no sense.
   case broken
+  /// Jeff Bildschirm (the stream), when there is no login for Screen Sharing to go back to.
+  case streamOff, streamLocked, streamNotAllowed, streamUnpaired, streamOtherMac, streamTaken, streamStopped, streamLost
   var retry: Bool { [.unreachable, .notReady, .lost, .tailscaleOff].contains(self) }
 }
 
@@ -35,7 +37,7 @@ struct RemoteCursor: @unchecked Sendable {
   let size: CGSize
 }
 
-final class RFBClient: @unchecked Sendable {
+final class RFBClient: RemoteWire, @unchecked Sendable {
   enum Event: Sendable { case signingIn, connected, failed(RemoteFault) }
   /// `size` is the Mac's own, in its pixels; the image may be smaller (PictureAim).
   struct Picture: @unchecked Sendable { let image: CGImage; let size: CGSize }
@@ -220,7 +222,8 @@ final class RFBClient: @unchecked Sendable {
   // MARK: What to ask for
 
   /// The part on the glass anew, whether it changed or not.
-  func refresh() { lock.withLock { if full.w > 0, scaled == nil { again() } } }
+  /// Not while the colours change: its answer would still come in the old ones, and everything is asked for anew right after.
+  func refresh() { lock.withLock { if full.w > 0, scaled == nil, gap == nil { again() } } }
 
   /// Only this part from now on; nil = everything.
   func show(_ area: CGRect?) { lock.withLock { part = area; seen = nil; need = nil; retarget(force: true) } }

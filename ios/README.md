@@ -186,6 +186,9 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
   the last wins; a request for the whole forgets changes collected so far. **Never seen on a signed-in connection by us.** So the size counts
   only once the Mac names it: silence for about 2 s means full size from then on, hanging up or nonsense means one new
   connection without scaling. Apple's own leaner encodings (0x3e8 to 0x3f3) are not used: dithered colours, or not fully known.
+- **The stream** (`Remote/Stream`, the Mac's end in `../screen/`, see its README): `RemoteSession` holds both ways. `way` is what is on the glass;
+  the stream gets a head start of 4 s, then Screen Sharing is dialled too, and the stream takes over with its first picture. Silence of 5 s
+  ends it. `StreamPin` (key pair and the Mac's key) lies in the keychain like the login; one look at the device opens both.
 - **Measuring:** `sh Bench/run.sh` runs the real `Remote/Core` against a made-up 3024 × 1964 desk over throttled ways, as a program for
   this Mac: no simulator, no window. `CORE=` compares another state. No loss or jitter in it, and a made-up desk: compare, do not promise.
 - **Tests:** `JeffTests/Remote`, all against `FakeMac` in the test process, `SlowMac` makes it slow and answer like macOS. `testTheWayToARealMac` is run by hand and never signs in.
