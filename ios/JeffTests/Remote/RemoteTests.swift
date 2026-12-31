@@ -46,6 +46,16 @@ import XCTest
     XCTAssertEqual((s.picture?.image.dataProvider?.data as Data?)?.prefix(4), Data([255, 0, 0, 255]))
   }
 
+  /// The view asks `open` before the login and must hear when it turns true, or the sign-in form stays up.
+  func testTheScreenHearsThatTheLoginWorked() async throws {
+    let s = RemoteSession()
+    let heard = expectation(description: "open")
+    withObservationTracking { XCTAssertFalse(s.open) } onChange: { heard.fulfill() }
+    s.demo(.connected, .init(image: UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.cgImage!, size: CGSize(width: 8, height: 8)))
+    await fulfillment(of: [heard], timeout: 1)
+    XCTAssertTrue(s.open)
+  }
+
   func testInputOnTheWire() async throws {
     let m = try await mac(), s = session(m)
     try await wait("Bild") { s.hasPicture }

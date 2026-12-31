@@ -30,7 +30,8 @@ final class RemoteSession {
   @ObservationIgnored private var login: MacLogin?
   @ObservationIgnored private var port: UInt16 = 5900
   @ObservationIgnored private var tries = 0
-  @ObservationIgnored private var was = false
+  // Observed: `open` asks it first, and without that the screen would never hear that the login worked.
+  private var was = false
   @ObservationIgnored private var work: Task<Void, Never>?
   @ObservationIgnored private var left: Date?
   static let attempts = 6
