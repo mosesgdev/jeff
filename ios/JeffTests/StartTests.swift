@@ -260,6 +260,37 @@ import XCTest
     XCTAssertNil(find(w, "Jeffs Chat"), "die Leiste ist zu")
   }
 
+  /// The face opens the settings the way Alex does it, through RootView: the sheet needs everything RootView hands on (builds
+  /// 120 to 123 crashed here, a missing AppNav). Twice, then on to the Mac's screen and back; nothing connects.
+  func testTheFaceOpensTheSettings() async throws {
+    try tree(true); defer { try? tree(false) }
+    ChatKeep.on = pad
+    let sizes: [(CGSize?, Bool)] = pad ? [(CGSize(width: 1210, height: 834), true), (CGSize(width: 834, height: 1210), true), (CGSize(width: 390, height: 834), false)] : [(nil, false)]
+    for (size, wide) in sizes {
+      let w = try await open(size, wide: wide)
+      let face = { if wide { try await self.tap("Einstellungen", w) } else { try await self.tap("Menü", w); try await self.tap("Profil und Einstellungen", w) } }
+      try await face(); _ = try await see("MacBook-Bildschirm", w)
+      try snap(w, "einstellungen-\(Int(w.bounds.width))")
+      try await tap("Fertig", w); try await gone(w)
+      try await face(); try await tap("MacBook-Bildschirm", w)
+      _ = try await see("Schließen", w)
+      XCTAssertNil(find(w, "Fertig"), "die Einstellungen sind zu")
+      try await tap("Schließen", w); try await gone(w)
+      w.isHidden = true
+    }
+  }
+  /// No server: the notice's own button leads to the settings.
+  func testTheNoticeOpensTheSettings() async throws {
+    try XCTSkipIf(!pad, "iPad"); try tree(true); defer { try? tree(false) }
+    ChatKeep.on = true; srv.shut(true); store = Store(); store.start()
+    let w = try await open(CGSize(width: 1210, height: 834), wide: true)
+    try await tap("Einstellungen öffnen", w); _ = try await see("MacBook-Bildschirm", w)
+  }
+  private func gone(_ w: UIWindow, line: UInt = #line) async throws {
+    for _ in 0..<40 where w.rootViewController?.presentedViewController != nil { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertNil(w.rootViewController?.presentedViewController, "geschlossen", line: line)
+  }
+
   /// What the second plus and its long press did: all of it without them.
   func testTheWaysWithoutTheSecondPlus() async throws {
     try XCTSkipIf(pad, "iPhone"); try tree(true); defer { try? tree(false) }

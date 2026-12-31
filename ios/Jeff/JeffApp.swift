@@ -72,7 +72,6 @@ struct RootView: View {
       else { pad.toPhone(nav, router, store, openSession: router.openSession) }
     }
     .onChange(of: wide ?? wants, initial: true) { _, on in if !on { nav.follows = true } else { nav.follows = false } }
-    .environment(nav)
     .onReceive(NotificationCenter.default.publisher(for: .jeffAsk)) { _ in nav.ask() }
     .onReceive(NotificationCenter.default.publisher(for: .jeffSolo)) { _ in nav.tab = 0 }
     .onReceive(NotificationCenter.default.publisher(for: .jeffCalendar)) { _ in nav.calendar = true }
@@ -107,7 +106,7 @@ struct RootView: View {
     .onChange(of: nav.go) { if nav.go != nil { uncover() } }
     .sheet(isPresented: $nav.settings) { SettingsView() }
     // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
-    .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().modifier(PadNarrow(pad: pad, nav: nav, calendar: true)).environment(store).environment(nav) }
+    .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().modifier(PadNarrow(pad: pad, nav: nav, calendar: true)) }
     // The Mac's screen, on both devices; leaving it ends the connection.
     .fullScreenCover(isPresented: $nav.remote) { RemoteScreen() }
     .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false; nav.remote = false } }
@@ -115,6 +114,8 @@ struct RootView: View {
     .onChange(of: order.wanted && scene == .active, initial: true) { _, go in if go, order.take() { Task { await call() } } }
     // GPT Live takes the whole screen, like the web app on a phone.
     .fullScreenCover(isPresented: Binding(get: { live.phase != nil }, set: { if !$0 { live.stop() } })) { LiveFullscreen() }
+    // Behind every sheet and cover: what is presented only gets what stands outside of its modifier.
+    .environment(nav)
   }
 
   private func uncover() { if ChatKeep.on, !(wide ?? wants), !ChatKeep.shared.swapping { pad.docs.values.forEach { $0.close() } } }
