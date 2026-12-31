@@ -157,6 +157,9 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     return true
   }
 
+  /// The iPhone stays upright, but for the Mac's screen (Remote/UI/RemoteTurn.swift).
+  func application(_: UIApplication, supportedInterfaceOrientationsFor _: UIWindow?) -> UIInterfaceOrientationMask { RemoteTurn.mask }
+
   func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     Push.register(token)
   }

@@ -7,4 +7,8 @@ JEFF_TAILNET_URL = https:/$()/jeff-server.your-tailnet.ts.net:4410
 // No team by default: Simulator builds need none. Set DEVELOPMENT_TEAM in Local.xcconfig for device/TestFlight.
 DEVELOPMENT_TEAM =
 
+// The Mac behind "MacBook" (its Tailscale address) and its user name; empty = typed in the app.
+JEFF_MAC_HOST =
+JEFF_MAC_USER =
+
 #include? "../Local.xcconfig"

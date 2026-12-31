@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
   @Environment(Store.self) private var store
+  @Environment(AppNav.self) private var nav
   @Environment(\.dismiss) private var dismiss
   @AppStorage("serverURL") private var serverURL = ""
   @State private var code = ""
@@ -12,6 +13,13 @@ struct SettingsView: View {
   var body: some View {
     NavigationStack {
       Form {
+        Section {
+          Button {
+            dismiss()
+            // Only one of the two can be up.
+            Task { try? await Task.sleep(for: .milliseconds(400)); nav.remote = true }
+          } label: { Label("MacBook-Bildschirm", systemImage: "laptopcomputer").foregroundStyle(T.ink) }
+        }
         Section {
           TextField(Server.base.absoluteString, text: $serverURL)
             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()

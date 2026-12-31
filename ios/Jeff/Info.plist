@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>JeffMacHost</key>
+	<string>$(JEFF_MAC_HOST)</string>
+	<key>JeffMacUser</key>
+	<string>$(JEFF_MAC_USER)</string>
 	<key>JeffServerURL</key>
 	<string>http://127.0.0.1:4410</string>
 	<key>JeffTailnetURL</key>
@@ -35,6 +39,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Damit du Jeff ein Foto schicken oder ihm im Gespräch etwas zeigen kannst.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Damit nur du dich mit der gespeicherten Anmeldung mit dem MacBook verbindest.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Damit du Nachrichten diktieren und mit GPT Live mit Jeff sprechen kannst.</string>
 	<key>NSSupportsLiveActivities</key>

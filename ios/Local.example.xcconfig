@@ -6,6 +6,10 @@ JEFF_TAILNET_URL = https:/$()/my-mini.my-tailnet.ts.net:4410
 // Apple developer team that signs device and TestFlight builds.
 DEVELOPMENT_TEAM = ABCDE12345
 
+// Optional: the Mac whose screen the app shows (its Tailscale address) and its user name.
+JEFF_MAC_HOST = 100.64.0.1
+JEFF_MAC_USER = me
+
 // TestFlight runbook values (read by whoever uploads; not used by the build itself).
 JEFF_ASC_APP_ID = 0000000000
 JEFF_ASC_KEY_ID = ABC123DEFG

@@ -22,6 +22,8 @@ import SwiftUI
   var settings = false
   /// The Kalender (with Planen), full screen over everything.
   var calendar = false
+  /// The Mac's screen (Remote/UI/RemoteScreen.swift).
+  var remote = false
   /// What Home is asked to do next (it owns the navigation stack).
   var go: Go?
   /// The field's words, files and place.

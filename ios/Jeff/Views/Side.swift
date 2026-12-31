@@ -104,6 +104,7 @@ struct SideMenu: View {
   @ViewBuilder private var places: some View {
     row("Jeffs Chat", icon: "bubble.left") { nav.ask() }
     row("Kalender", icon: "calendar") { nav.side = false; nav.calendar = true }
+    row("MacBook", icon: "laptopcomputer") { nav.side = false; nav.remote = true }
   }
 
   @ViewBuilder private func lists(_ l: SideList) -> some View {

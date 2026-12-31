@@ -88,6 +88,7 @@ struct RootView: View {
       switch menu {
       case "": break
       case "side": nav.side = true
+      case "mac": nav.remote = true
       case "new": Task { try? await Task.sleep(for: .milliseconds(300)); nav.newSession() }
       default: Task { try? await Task.sleep(for: .seconds(1.5)); NotificationCenter.default.post(name: .jeffStartSheet, object: menu) }
       }
@@ -107,7 +108,9 @@ struct RootView: View {
     .sheet(isPresented: $nav.settings) { SettingsView() }
     // The Kalender (and Planen) takes the whole screen; a session opened from it closes it (the session shows on Home).
     .fullScreenCover(isPresented: $nav.calendar) { KalenderScreen().modifier(PadNarrow(pad: pad, nav: nav, calendar: true)).environment(store).environment(nav) }
-    .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false } }
+    // The Mac's screen, on both devices; leaving it ends the connection.
+    .fullScreenCover(isPresented: $nav.remote) { RemoteScreen() }
+    .onChange(of: router.pending) { if router.pending != nil { nav.calendar = false; nav.remote = false } }
     // "Jeff anrufen": as soon as this window is in front (Siri's own panel is gone by then).
     .onChange(of: order.wanted && scene == .active, initial: true) { _, go in if go, order.take() { Task { await call() } } }
     // GPT Live takes the whole screen, like the web app on a phone.
@@ -128,6 +131,7 @@ struct RootView: View {
       }
       nav.settings = false
       nav.calendar = false
+      nav.remote = false
     }
     live.talk(NewTarget(area: nil, project: nil), store)
   }

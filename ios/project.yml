@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "119"
+    CURRENT_PROJECT_VERSION: "120"
 packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC
@@ -40,6 +40,7 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Damit du Jeff ein Foto schicken oder ihm im Gespräch etwas zeigen kannst.
+        NSFaceIDUsageDescription: Damit nur du dich mit der gespeicherten Anmeldung mit dem MacBook verbindest.
         NSMicrophoneUsageDescription: Damit du Nachrichten diktieren und mit GPT Live mit Jeff sprechen kannst.
         # The watch hands a session over (Handoff) when it cannot decide it itself (JeffWatch DecideScreen).
         NSUserActivityTypes: [dev.mosesgdev.jeff.open-session]
@@ -60,6 +61,9 @@ targets:
         # server host), from JEFF_TAILNET_URL in Config/Base.xcconfig, overridden by the gitignored Local.xcconfig.
         JeffServerURL: "http://127.0.0.1:4410"
         JeffTailnetURL: $(JEFF_TAILNET_URL)
+        # The Mac whose screen Jeff shows (Remote/): its tailnet address and user name, both only prefilled.
+        JeffMacHost: $(JEFF_MAC_HOST)
+        JeffMacUser: $(JEFF_MAC_USER)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.mosesgdev.jeff
