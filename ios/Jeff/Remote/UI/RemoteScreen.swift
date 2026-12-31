@@ -99,7 +99,7 @@ private struct RemoteSignIn: View {
     HStack(spacing: T.gapBar) {
       if session.busy {
         Spinner(size: 16)
-        Text(session.phase == .signingIn ? "Meldet sich an …" : "Verbindet …").font(T.ui).foregroundStyle(T.ink2)
+        Text(session.phase == .signingIn ? "Meldet sich an …" : session.waits ? "Das MacBook ist noch nicht bereit, neuer Versuch …" : "Verbindet …").font(T.ui).foregroundStyle(T.ink2)
         Spacer(minLength: 0)
         Button("Abbrechen") { session.disconnect() }.buttonStyle(PillButtonStyle(primary: false))
       } else if !saved {

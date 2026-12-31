@@ -20,6 +20,8 @@ final class FakeMac: @unchecked Sendable {
     var drops = false
     /// Accepts and then says nothing.
     var mute = false
+    /// This many connections get the greeting and then no list of sign-ins; `hangsUp`: they are closed instead.
+    var stalls = 0, hangsUp = false
   }
   private let q = DispatchQueue(label: "fake-mac")
   private var listener: NWListener!
@@ -50,6 +52,8 @@ final class FakeMac: @unchecked Sendable {
   func change(_ f: (inout Plan) -> Void) { q.sync { f(&plan) } }
   /// Everything the client sent after its sign-in.
   var input: Data { q.sync { got } }
+  private var greeted = 0
+  var greetings: Int { q.sync { greeted } }
   var tries: Int { q.sync { logins } }
   /// Bytes the client sent at all on the last connection.
   private var all = 0
@@ -62,6 +66,8 @@ final class FakeMac: @unchecked Sendable {
     if p.mute { return }
     try await send(Data(p.greeting.utf8), c)
     _ = try await take(12, c)
+    let stall = q.sync { greeted += 1; return greeted <= plan.stalls }
+    if stall { if p.hangsUp { c.cancel() }; return }
     try await send(Data([UInt8(p.types.count)] + p.types), c)
     guard p.types.contains(33) else { return }
     _ = try await take(15, c)

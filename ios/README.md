@@ -171,6 +171,8 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
 - **Apple Pencil:** `PencilStroke` (rules, tested) and `PencilInput`. All coalesced points go out. No pressure or tilt: RFB's pointer
   event has a place and buttons only, a published description of Apple's extensions lists no other pointer input
   (https://github.com/renegadelink/iShareScreen, `docs/apple_vnc_rfc.md`), and macOS 27's ScreensharingAgent names nothing of the kind.
+- **Not ready yet:** right after it was switched on, Screen Sharing greeted and then sent no list of sign-ins (seen on the real Mac).
+  8 s per try, three tries by itself, then its own message; nothing of the login goes out before that list.
 - **Sparsam:** thousands of colours and at most about five pictures a second, for a Tailscale relay.
 - **Tests:** `JeffTests/Remote`, all against `FakeMac` in the test process. `testTheWayToARealMac` is run by hand and never signs in.
   A real login, Face ID and a real two-screen picture can only be tried with the Mac itself.

@@ -364,6 +364,33 @@ extension RemoteTests {
     try await wait("Maus") { m.input.range(of: want) != nil }
   }
 
+  // MARK: Screen Sharing that is not ready yet (seen on the real MacBook right after it was switched on)
+
+  private func impatient(_ m: FakeMac) -> RemoteSession {
+    let s = RemoteSession(); sessions.append(s); s.greeting = 0.4
+    s.connect(host: "127.0.0.1", port: m.port, login: right); return s
+  }
+  func testNoListOfSignInsIsTriedAgain() async throws {
+    for hangsUp in [false, true] {
+      let m = try await mac { $0.stalls = 2; $0.hangsUp = hangsUp }, s = impatient(m)
+      try await wait("meldet es") { s.waits && s.phase == .connecting }
+      try await wait("Bild") { s.hasPicture }
+      XCTAssertEqual(m.greetings, 3); XCTAssertEqual(m.tries, 1); XCTAssertFalse(s.waits)
+    }
+  }
+  func testNeverReadyEndsWithClearWordsAndNoLogin() async throws {
+    let m = try await mac { $0.stalls = 99 }, s = impatient(m)
+    try await wait("Ende", 10) { s.phase == .failed(.notReady) }
+    XCTAssertEqual(m.greetings, 3); XCTAssertEqual(m.tries, 0); XCTAssertEqual(m.sent, 12)
+    XCTAssertTrue(RemoteFault.notReady.text.contains("nicht gesendet"))
+    // Given up by hand while it waits: nothing goes on.
+    let m2 = try await mac { $0.stalls = 99 }, s2 = impatient(m2)
+    try await wait("wartet") { s2.waits }
+    s2.disconnect(); let n = m2.greetings
+    try await Task.sleep(for: .seconds(1.8))
+    XCTAssertEqual(m2.greetings, n); XCTAssertEqual(s2.phase, .idle)
+  }
+
   // MARK: Apple Pencil
 
   private func place(_ b: UInt8, _ x: Int, _ y: Int) -> Data { Data([5, b, UInt8(x >> 8), UInt8(x & 255), UInt8(y >> 8), UInt8(y & 255)]) }

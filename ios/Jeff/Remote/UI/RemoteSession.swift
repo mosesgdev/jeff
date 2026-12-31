@@ -11,6 +11,9 @@ final class RemoteSession {
 
   private(set) var phase: Phase = .idle
   private(set) var hasPicture = false
+  /// The Mac was there but Screen Sharing not ready: it is tried again by itself.
+  private(set) var waits = false
+  @ObservationIgnored var greeting = RFBClient.greeting
   private(set) var modifiers = StickyModifiers()
   /// Another app is in front, or the app switcher: the Mac's picture is covered.
   private(set) var covered = false
@@ -66,7 +69,7 @@ final class RemoteSession {
 
   /// Everything goes, the login first.
   private func close() {
-    login = nil; onSignedIn = nil
+    login = nil; onSignedIn = nil; waits = false
     hangUp()
     work?.cancel(); work = nil
     was = false; tries = 0; left = nil
@@ -100,7 +103,7 @@ final class RemoteSession {
   private func begin(_ address: String, _ login: MacLogin) {
     // A client that was replaced may still have something on its way.
     let mine = Mark()
-    let c = RFBClient(address: address, port: port, lowData: low, area: chosen?.area,
+    let c = RFBClient(address: address, port: port, lowData: low, area: chosen?.area, greeting: greeting,
       onEvent: { [weak self] e in if let self, mine.is(self.client) { self.handle(e) } },
       onPicture: { [weak self] p in
         guard let self, mine.is(self.client) else { return }
@@ -146,7 +149,7 @@ final class RemoteSession {
 
   private func handle(_ e: RFBClient.Event) {
     switch e {
-    case .signingIn: if !was { phase = .signingIn }
+    case .signingIn: waits = false; if !was { phase = .signingIn }
     case .connected:
       was = true; tries = 0; phase = .connected
       onSignedIn?(); onSignedIn = nil
@@ -156,6 +159,12 @@ final class RemoteSession {
 
   private func failed(_ f: RemoteFault) {
     hangUp()
+    // Nothing of the login was sent yet, so trying again cannot lock it.
+    if !was, f == .notReady, tries < 2 {
+      tries += 1; waits = true
+      if left == nil { dial(after: 1) }
+      return
+    }
     // Only a dropped network is worth another try by itself; never a login, or the Mac locks it.
     guard was, f.retry || f == .sharingOff, tries < Self.attempts else {
       close(); phase = .failed(f)

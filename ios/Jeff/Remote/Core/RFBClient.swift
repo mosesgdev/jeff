@@ -12,6 +12,8 @@ enum RFBClientError: Error, Equatable { case malformedMessage }
 /// Why there is no picture (the words: UI/RemoteWords.swift).
 enum RemoteFault: Error, Equatable, Sendable {
   case tailscaleOff, outside, unknownHost, unreachable, sharingOff
+  /// Connected, but Screen Sharing does not get to its list of sign-ins (seen right after it was switched on).
+  case notReady
   /// The Mac did not take the user name and password.
   case login
   /// More than the Mac's sign-in can carry.
@@ -23,7 +25,7 @@ enum RemoteFault: Error, Equatable, Sendable {
   case lost
   /// The server's data made no sense.
   case broken
-  var retry: Bool { [.unreachable, .lost, .tailscaleOff].contains(self) }
+  var retry: Bool { [.unreachable, .notReady, .lost, .tailscaleOff].contains(self) }
 }
 
 struct RemoteCursor: @unchecked Sendable {
@@ -53,7 +55,11 @@ final class RFBClient: @unchecked Sendable {
   // Shared between the reading task, the watch timer and the main actor.
   private let lock = NSLock()
   private var stopped = false
-  private var late = false
+  /// The time ran out, and with what.
+  private var late: RemoteFault?
+  /// For the greeting and the list of sign-ins; nothing of the login is sent before.
+  static let greeting: TimeInterval = 8
+  private let greets: TimeInterval
   private var size: (w: UInt16, h: UInt16) = (0, 0)
   /// One of the Mac's screens; nil = everything.
   private var part: CGRect?
@@ -71,13 +77,13 @@ final class RFBClient: @unchecked Sendable {
   private var split = DisplaySplit(), looked: TimeInterval = 0, asked: TimeInterval = 0, screens: [DisplaySplit.Screen] = []
 
   /// `address` must come from `Tailnet.route`.
-  init(address: String, port: UInt16, lowData: Bool = false, area: CGRect? = nil,
+  init(address: String, port: UInt16, lowData: Bool = false, area: CGRect? = nil, greeting: TimeInterval = RFBClient.greeting,
        onEvent: @escaping @MainActor @Sendable (Event) -> Void,
        onPicture: @escaping @MainActor @Sendable (Picture) -> Void,
        onCursor: @escaping @MainActor @Sendable (RemoteCursor) -> Void,
        onScreens: @escaping @MainActor @Sendable ([DisplaySplit.Screen]) -> Void = { _ in }) {
     self.onEvent = onEvent; self.onPicture = onPicture; self.onCursor = onCursor; self.onScreens = onScreens
-    part = area; pause = lowData ? 0.2 : 0
+    greets = greeting; part = area; pause = lowData ? 0.2 : 0
     format = lowData ? .thousands : .fullColor
     let tcp = NWProtocolTCP.Options()
     tcp.noDelay = true
@@ -95,7 +101,7 @@ final class RFBClient: @unchecked Sendable {
         let was = lock.withLock { stopped }
         end()
         guard !was else { return }
-        let fault: RemoteFault = lock.withLock { late } ? .unreachable : (error as? RemoteFault) ?? .broken
+        let fault: RemoteFault = lock.withLock { late } ?? (error as? RemoteFault) ?? .broken
         await onEvent(.failed(fault))
       }
     }
@@ -159,20 +165,21 @@ final class RFBClient: @unchecked Sendable {
     // The connection as it came about, not as it was planned: only now anything is read or sent.
     let path = connection.currentPath
     guard Tailnet.allows(remote: Self.address(path?.remoteEndpoint), local: Self.address(path?.localEndpoint)) else { throw RemoteFault.outside }
-    let deadline = DispatchWorkItem { [weak self] in
-      guard let self else { return }
-      lock.withLock { late = true }
-      connection.cancel()
-    }
-    queue.asyncAfter(deadline: .now() + 20, execute: deadline)
-    defer { deadline.cancel() }
+    let greeted = limit(greets, .notReady), deadline = limit(20 + greets, .unreachable)
+    defer { greeted.cancel(); deadline.cancel() }
 
     // Only a Mac greets like this, and only it gets the password.
-    guard try await take(12) == Data("RFB 003.889\n".utf8) else { throw RemoteFault.notAMac }
-    try await send(Data("RFB 003.889\n".utf8))
-    let count = Int(try await take(1)[0])
-    guard count > 0 else { throw RemoteFault.refused }
-    guard try await take(count).contains(AppleRSAAuthentication.securityType) else { throw RemoteFault.notAMac }
+    let kinds: Data
+    do {
+      guard try await take(12) == Data("RFB 003.889\n".utf8) else { throw RemoteFault.notAMac }
+      try await send(Data("RFB 003.889\n".utf8))
+      let count = Int(try await take(1)[0])
+      guard count > 0 else { throw RemoteFault.refused }
+      kinds = try await take(count)
+    } catch RemoteFault.lost { throw RemoteFault.notReady } // it hung up before it said anything of use
+    guard kinds.contains(AppleRSAAuthentication.securityType) else { throw RemoteFault.notAMac }
+    greeted.cancel()
+    guard lock.withLock({ late }) == nil else { throw RemoteFault.notReady }
     await onEvent(.signingIn)
     try await signIn(login)
 
@@ -189,7 +196,7 @@ final class RFBClient: @unchecked Sendable {
     try await send(format.setPixelFormatMessage + Self.encodings + lock.withLock { wanted(incremental: false) })
     deadline.cancel()
     // It may have fired just now.
-    guard !lock.withLock({ late }) else { throw RemoteFault.unreachable }
+    if let f = lock.withLock({ late }) { throw f }
     startWatch()
     await onEvent(.connected)
 
@@ -206,6 +213,16 @@ final class RFBClient: @unchecked Sendable {
       default: throw RemoteFault.broken
       }
     }
+  }
+
+  private func limit(_ seconds: TimeInterval, _ f: RemoteFault) -> DispatchWorkItem {
+    let w = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      lock.withLock { late = late ?? f }
+      connection.cancel()
+    }
+    queue.asyncAfter(deadline: .now() + seconds, execute: w)
+    return w
   }
 
   static func address(_ e: NWEndpoint?) -> String? {
@@ -228,7 +245,7 @@ final class RFBClient: @unchecked Sendable {
     // A Mac that does not like the login says so, or just hangs up.
     do {
       guard try await take(4).uint32BE(at: 0) == 0, try await take(4).uint32BE(at: 0) == 0 else { throw RemoteFault.login }
-    } catch RemoteFault.lost { throw lock.withLock { late } ? RemoteFault.unreachable : .login }
+    } catch RemoteFault.lost { throw lock.withLock { late } ?? .login }
   }
 
   private func open() async throws {
