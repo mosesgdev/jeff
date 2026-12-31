@@ -2,7 +2,7 @@
 // comes from the environment only (config push.apns.keyEnv, loaded from 1Password by server/core/secrets.ts);
 // without config or key, push is off and nothing is sent (the rest of the notification path still works).
 import { connect, type ClientHttp2Session } from "node:http2";
-import { createPrivateKey, sign } from "node:crypto";
+import { createPrivateKey, randomUUID, sign } from "node:crypto";
 import type { Notice } from "./rules.ts";
 
 export type ApnsConfig = { enabled?: boolean; keyId: string; teamId: string; topic: string; keyEnv?: string };
@@ -54,12 +54,45 @@ export function clearPayload(open: string[]): Record<string, unknown> {
 
 export type SendResult = { token: string; status: number; reason?: string };
 
+/** One finished attempt, for the log: no token, no content. */
+export type Attempt = { id: string; attempt: number; of: number; status: number; reason?: string; last: boolean };
+
+export type SendOpts = {
+  /** The body, built anew for each attempt: a late one carries the badge and open list of now, not of then. */
+  body: () => Record<string, unknown>;
+  collapse?: string;
+  type?: "alert" | "background";
+  onAttempt?: (a: Attempt) => void;
+};
+
+type Tuning = {
+  hosts: Record<ApnsEnv, string>;
+  /** One attempt, connecting included. */
+  timeoutMs: number;
+  /** Waits before the second, third ... attempt; its length limits the attempts. */
+  retryMs: number[];
+  /** A connection without an answer for this long is pinged before use (a NAT or Apple may have dropped it silently). */
+  idleMs: number;
+  pingMs: number;
+};
+const TUNING: Tuning = { hosts: HOST, timeoutMs: 10_000, retryMs: [500, 5_000], idleMs: 30_000, pingMs: 3_000 };
+
+type Conn = { s: ClientHttp2Session; okAt: number; error?: string; check?: Promise<boolean> };
+
+/** What went wrong, short; a cancelled stream says why its connection fell. */
+const errText = (e: unknown): string => {
+  const { code, message, cause } = e as { code?: string; message?: string; cause?: unknown };
+  return cause ? errText(cause) : (code ?? message ?? "unbekannt");
+};
+
 export class Apns {
-  private sessions = new Map<ApnsEnv, ClientHttp2Session>();
+  private conns = new Map<ApnsEnv, Conn>();
   private jwt: { token: string; at: number } | null = null;
   private c: ApnsConfig;
-  constructor(c: ApnsConfig) {
+  private t: Tuning;
+  constructor(c: ApnsConfig, tuning: Partial<Tuning> = {}) {
     this.c = c;
+    this.t = { ...TUNING, ...tuning };
   }
 
   private key(): string | null {
@@ -79,49 +112,112 @@ export class Apns {
     return this.jwt.token;
   }
 
-  private conn(env: ApnsEnv): ClientHttp2Session {
-    const cur = this.sessions.get(env);
-    if (cur && !cur.closed && !cur.destroyed) return cur;
-    const s = connect(HOST[env]);
-    s.on("error", () => this.sessions.delete(env));
-    s.on("close", () => this.sessions.delete(env));
-    s.unref();
-    this.sessions.set(env, s);
-    return s;
+  /** Throws this connection away (not a newer one that already took its place). */
+  private drop(env: ApnsEnv, c: Conn) {
+    if (this.conns.get(env) === c) this.conns.delete(env);
+    c.s.destroy();
   }
 
-  send(token: string, env: ApnsEnv, body: Record<string, unknown>, collapse?: string, type: "alert" | "background" = "alert"): Promise<SendResult> {
+  close() {
+    for (const [env, c] of this.conns) this.drop(env, c);
+  }
+
+  /** The open connection, pinged first when it was quiet for a while; else a new one. */
+  private async conn(env: ApnsEnv): Promise<Conn> {
+    const cur = this.conns.get(env);
+    if (cur && !cur.s.closed && !cur.s.destroyed) {
+      if (Date.now() - cur.okAt < this.t.idleMs) return cur;
+      // Sends side by side share one ping.
+      cur.check ??= this.ping(cur).finally(() => (cur.check = undefined));
+      if (await cur.check) return cur;
+      this.drop(env, cur);
+      return this.conn(env); // one of the others may have opened the new one already
+    }
+    const c: Conn = { s: connect(this.t.hosts[env]), okAt: Date.now() };
+    c.s.on("error", (e) => ((c.error = errText(e)), this.drop(env, c)));
+    c.s.on("close", () => this.drop(env, c));
+    c.s.unref();
+    this.conns.set(env, c);
+    return c;
+  }
+
+  private ping(c: Conn): Promise<boolean> {
     return new Promise((ok) => {
-      let req;
+      const timer = setTimeout(() => ok(false), this.t.pingMs);
+      const end = (alive: boolean) => {
+        clearTimeout(timer);
+        if (alive) c.okAt = Date.now();
+        ok(alive);
+      };
       try {
-        req = this.conn(env).request({
-          ":method": "POST",
-          ":path": `/3/device/${token}`,
-          authorization: `bearer ${this.auth()}`,
-          "apns-topic": this.c.topic,
-          "apns-push-type": type,
-          "apns-priority": type === "alert" && (body.aps as { alert?: unknown })?.alert ? "10" : "5",
-          ...(collapse ? { "apns-collapse-id": collapse.slice(0, 64) } : {}),
-        });
-      } catch (e) {
-        return ok({ token, status: 0, reason: (e as Error).message });
+        c.s.ping((e) => end(!e));
+      } catch {
+        end(false);
       }
+    });
+  }
+
+  /** Sends one push to one device. No answer from Apple (status 0) or a 5xx: again on a new connection, a limited
+   *  number of times and always with the same apns-id. A 4xx is Apple's answer and final. */
+  async send(token: string, env: ApnsEnv, o: SendOpts): Promise<SendResult> {
+    const id = randomUUID();
+    const of = this.t.retryMs.length + 1;
+    for (let attempt = 1; ; attempt++) {
+      const r = await this.once(token, env, id, o);
+      const last = attempt >= of || (r.status !== 0 && r.status < 500);
+      o.onAttempt?.({ id, attempt, of, status: r.status, reason: r.reason, last });
+      if (last) return r;
+      await new Promise((ok) => setTimeout(ok, this.t.retryMs[attempt - 1]));
+    }
+  }
+
+  private async once(token: string, env: ApnsEnv, id: string, o: SendOpts): Promise<SendResult> {
+    const c = await this.conn(env);
+    return new Promise((ok) => {
       let status = 0;
       let data = "";
-      req.setTimeout(15_000, () => req.close());
-      req.on("response", (h) => (status = Number(h[":status"] ?? 0)));
-      req.on("data", (c) => (data += c));
-      req.on("error", (e) => ok({ token, status: 0, reason: e.message }));
-      req.on("close", () => {
+      let error: string | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
         let reason: string | undefined;
         try {
           reason = data ? (JSON.parse(data) as { reason?: string }).reason : undefined;
         } catch {
           /* no body */
         }
+        // A status that came counts, whatever happened to the stream after it: Apple has decided.
+        if (status) c.okAt = Date.now();
+        else reason = c.error ?? error ?? "Verbindung ohne Antwort geschlossen";
+        if (!status || status >= 500) this.drop(env, c);
         ok({ token, status, reason });
-      });
-      req.end(JSON.stringify(body));
+      };
+      try {
+        const body = o.body();
+        const type = o.type ?? "alert";
+        const req = c.s.request({
+          ":method": "POST",
+          ":path": `/3/device/${token}`,
+          authorization: `bearer ${this.auth()}`,
+          "apns-id": id,
+          "apns-topic": this.c.topic,
+          "apns-push-type": type,
+          "apns-priority": type === "alert" && (body.aps as { alert?: unknown })?.alert ? "10" : "5",
+          ...(o.collapse ? { "apns-collapse-id": o.collapse.slice(0, 64) } : {}),
+        });
+        timer = setTimeout(() => ((error = `Timeout nach ${this.t.timeoutMs} ms`), end()), this.t.timeoutMs);
+        req.on("response", (h) => (status = Number(h[":status"] ?? 0)));
+        req.on("data", (d) => (data += d));
+        req.on("error", (e) => ((error ??= errText(e)), end()));
+        req.on("close", end);
+        req.end(JSON.stringify(body));
+      } catch (e) {
+        error = errText(e);
+        end();
+      }
     });
   }
 }

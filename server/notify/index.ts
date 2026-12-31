@@ -10,6 +10,7 @@
 //
 // Config (config/jeff.json): push.apns { keyId, teamId, topic, keyEnv, enabled }. The key itself only through
 // `secrets` (1Password). Without it push is off; GET /api/notify/status says so.
+import { createHash } from "node:crypto";
 import { config } from "../core/config.ts";
 import { HttpError, route } from "../core/http.ts";
 import { onPublish, publish } from "../core/live.ts";
@@ -19,7 +20,7 @@ import { sessionList } from "../sessions/index.ts";
 import type { SessionRecord } from "../sessions/types.ts";
 import { ownKind } from "../../web/src/lib/homeStatus.ts";
 import type { Session } from "../../web/src/lib/sessions.ts";
-import { Apns, clearPayload, deadToken, payload, type ApnsConfig, type ApnsEnv } from "./apns.ts";
+import { Apns, clearPayload, deadToken, payload, type ApnsConfig, type ApnsEnv, type Attempt } from "./apns.ts";
 import { Notifier } from "./engine.ts";
 import { itemEvent, loudAtNight, sessionEvent, type Notice, type NotifyEvent, type ReportedItem } from "./rules.ts";
 import { inQuiet, QUIET_DEFAULT, quietPatch, type Quiet } from "./quiet.ts";
@@ -62,15 +63,26 @@ export function badgeCount(now = Date.now()): number {
   return sessionList().filter((s) => ownKind(s as unknown as Session, now).k === "need" && !(s.parent && !s.branch && s.state !== "waiting")).length;
 }
 
+/** One line per attempt that failed, and per notice Apple took: time, device name, attempt, reason. Never the token
+ *  or the text. */
+const logPush = (what: "notice" | "badge" | "clear", device: string) => (a: Attempt) => {
+  if (a.status === 200 && a.attempt === 1 && what !== "notice") return;
+  const line = `[notify] ${new Date().toISOString()} apns ${what} ${device} ${a.status} Versuch ${a.attempt}/${a.of}${a.reason ? ` ${a.reason}` : ""} id ${a.id}${a.status !== 200 && a.last ? " (aufgegeben)" : ""}`;
+  if (a.status === 200) console.log(line);
+  else console.warn(line);
+};
+/** One per session (a newer notice replaces the older); without a session one per notice, so a repeat replaces it. */
+const collapseId = (n: Notice) => n.target.session ?? createHash("sha256").update(n.id).digest("hex");
+
 let lastBadge = -1;
 async function pushAll(n: Notice | null, badge: number) {
   const p = push();
   if (!p?.ready() || !store.value.tokens.length) return;
   lastBadge = badge;
-  const body = payload(n, badge);
-  const res = await Promise.all(store.value.tokens.map((t) => p.send(t.token, t.env, body, n?.target.session ?? undefined)));
+  const res = await Promise.all(
+    store.value.tokens.map((t) => p.send(t.token, t.env, { body: () => payload(n, lastBadge), collapse: n ? collapseId(n) : undefined, onAttempt: logPush(n ? "notice" : "badge", t.name) })),
+  );
   const dead = new Set(res.filter(deadToken).map((r) => r.token));
-  for (const r of res) if (r.status !== 200 && !dead.has(r.token)) console.warn(`[notify] apns ${r.status} ${r.reason ?? ""}`);
   if (dead.size) store.update((v) => (v.tokens = v.tokens.filter((t) => !dead.has(t.token))));
 }
 
@@ -125,16 +137,16 @@ export function checkOpen(delay = 2_000) {
     lastOpen = key;
     if (!shrank) return;
     publish({ t: "notify.open", ids: open });
-    void pushClear(open);
+    void pushClear();
   }, delay);
   clearTimer.unref?.();
 }
 
-async function pushClear(open: string[]) {
+async function pushClear() {
   const p = push();
   if (!p?.ready() || !store.value.tokens.length) return;
-  const res = await Promise.all(store.value.tokens.map((t) => p.send(t.token, t.env, clearPayload(open), undefined, "background")));
-  for (const r of res) if (r.status !== 200) console.warn(`[notify] apns clear ${r.status} ${r.reason ?? ""}`);
+  // The list as it is when it goes out: an old one, sent late, would remove notices that came since.
+  await Promise.all(store.value.tokens.map((t) => p.send(t.token, t.env, { body: () => clearPayload(openNotices()), type: "background", onAttempt: logPush("clear", t.name) })));
 }
 
 const stillValid = (ev: NotifyEvent) => {
