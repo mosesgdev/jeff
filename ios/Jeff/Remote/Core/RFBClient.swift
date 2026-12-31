@@ -41,10 +41,13 @@ final class RFBClient: @unchecked Sendable {
   let onEvent: @MainActor @Sendable (Event) -> Void
   let onPicture: @MainActor @Sendable (Picture) -> Void
   let onCursor: @MainActor @Sendable (RemoteCursor) -> Void
+  let onScreens: @MainActor @Sendable ([DisplaySplit.Screen]) -> Void
 
   private let queue = DispatchQueue(label: "dev.mosesgdev.jeff.rfb")
   private let connection: NWConnection
   private let format: RFBPixelFormat
+  /// The least time between two requests; 0 = as fast as the way allows.
+  private let pause: TimeInterval
   private var task: Task<Void, Never>?
 
   // Shared between the reading task, the watch timer and the main actor.
@@ -52,6 +55,8 @@ final class RFBClient: @unchecked Sendable {
   private var stopped = false
   private var late = false
   private var size: (w: UInt16, h: UInt16) = (0, 0)
+  /// One of the Mac's screens; nil = everything.
+  private var part: CGRect?
   private var watch = LinkWatch()
   private var pointer: (x: UInt16, y: UInt16) = (0, 0)
   private var held: UInt8 = 0
@@ -63,13 +68,16 @@ final class RFBClient: @unchecked Sendable {
   // The reading task's own.
   private var buffer = Data()
   private var read = 0
+  private var split = DisplaySplit(), looked: TimeInterval = 0, asked: TimeInterval = 0, screens: [DisplaySplit.Screen] = []
 
   /// `address` must come from `Tailnet.route`.
-  init(address: String, port: UInt16, lowData: Bool = false,
+  init(address: String, port: UInt16, lowData: Bool = false, area: CGRect? = nil,
        onEvent: @escaping @MainActor @Sendable (Event) -> Void,
        onPicture: @escaping @MainActor @Sendable (Picture) -> Void,
-       onCursor: @escaping @MainActor @Sendable (RemoteCursor) -> Void) {
-    self.onEvent = onEvent; self.onPicture = onPicture; self.onCursor = onCursor
+       onCursor: @escaping @MainActor @Sendable (RemoteCursor) -> Void,
+       onScreens: @escaping @MainActor @Sendable ([DisplaySplit.Screen]) -> Void = { _ in }) {
+    self.onEvent = onEvent; self.onPicture = onPicture; self.onCursor = onCursor; self.onScreens = onScreens
+    part = area; pause = lowData ? 0.2 : 0
     format = lowData ? .thousands : .fullColor
     let tcp = NWProtocolTCP.Options()
     tcp.noDelay = true
@@ -127,9 +135,16 @@ final class RFBClient: @unchecked Sendable {
     lock.withLock { watch.acted(at: Self.now) }
   }
 
-  func refresh() {
-    let s = lock.withLock { size }
-    if s.w > 0 { post(Self.request(incremental: false, width: s.w, height: s.h)) }
+  func refresh() { if let m = lock.withLock({ size.w > 0 ? wanted(incremental: false) : nil }) { post(m) } }
+
+  /// Only this part from now on; nil = everything.
+  func show(_ area: CGRect?) { lock.withLock { part = area }; refresh() }
+
+  /// The request for what is shown. Call it under the lock.
+  private func wanted(incremental: Bool) -> Data {
+    let whole = CGRect(x: 0, y: 0, width: Int(size.w), height: Int(size.h))
+    let a = part.map { $0.intersection(whole) }.flatMap { $0.width >= 1 && $0.height >= 1 ? $0.integral : nil } ?? whole
+    return Self.request(incremental: incremental, x: UInt16(a.minX), y: UInt16(a.minY), width: UInt16(a.width), height: UInt16(a.height))
   }
 
   private func post(_ m: Data) { connection.send(content: m, completion: .contentProcessed { _ in }) }
@@ -171,7 +186,7 @@ final class RFBClient: @unchecked Sendable {
     let zrle = try ZRLEDecoder(), zlib = try RFBZlibStream()
     lock.withLock { size = (w, h) }
 
-    try await send(format.setPixelFormatMessage + Self.encodings + Self.request(incremental: false, width: w, height: h))
+    try await send(format.setPixelFormatMessage + Self.encodings + lock.withLock { wanted(incremental: false) })
     deadline.cancel()
     // It may have fired just now.
     guard !lock.withLock({ late }) else { throw RemoteFault.unreachable }
@@ -275,8 +290,10 @@ final class RFBClient: @unchecked Sendable {
   private func update(_ screen: inout RFBFrameBuffer, _ zrle: ZRLEDecoder, _ zlib: RFBZlibStream) async throws {
     var left = Int(try await take(3).uint16BE(at: 1))
     // The next request goes out before this one is unpacked: one round trip less on a slow way.
-    let s = lock.withLock { size }
-    try await send(Self.request(incremental: true, width: s.w, height: s.h))
+    let rest = pause - (Self.now - asked)
+    if rest > 0 { try await Task.sleep(for: .seconds(rest)) }
+    asked = Self.now
+    try await send(lock.withLock { wanted(incremental: true) })
 
     var area = CGRect.null
     let probe = lock.withLock { probed }
@@ -295,7 +312,7 @@ final class RFBClient: @unchecked Sendable {
       case -239: try await cursor(CGPoint(x: x, y: y), w, h)
       case -223: // the desktop's size changed (a screen was plugged in or out)
         try screen.resize(width: w, height: h)
-        lock.withLock { size = (UInt16(w), UInt16(h)); probed = nil }
+        lock.withLock { size = (UInt16(w), UInt16(h)); probed = nil; part = nil }
         try await send(Self.request(incremental: false, width: UInt16(w), height: UInt16(h)))
         area = CGRect(x: 0, y: 0, width: w, height: h)
       case -224: left = 0 // that was the last one
@@ -311,7 +328,18 @@ final class RFBClient: @unchecked Sendable {
     }
     // The Mac knew of a change it never told: there may be more elsewhere.
     if stale { refresh() }
+    findScreens(screen)
     if let image = screen.makeImage() { show(Picture(image: image, size: CGSize(width: screen.width, height: screen.height))) }
+  }
+
+  /// About once a second, and only while everything is shown (else the rest of the picture is old).
+  private func findScreens(_ s: RFBFrameBuffer) {
+    guard Self.now - looked > 1, lock.withLock({ part == nil }) else { return }
+    looked = Self.now
+    let found = split.look(at: s.rgba, width: s.width, height: s.height)
+    guard found != screens else { return }
+    screens = found
+    Task { @MainActor [self] in if !lock.withLock({ stopped }) { onScreens(found) } }
   }
 
   private func pixels(_ kind: Int32, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ screen: inout RFBFrameBuffer, _ zrle: ZRLEDecoder, _ zlib: RFBZlibStream) async throws {

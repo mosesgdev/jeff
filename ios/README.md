@@ -159,6 +159,23 @@ The same app (target, bundle id, TestFlight entry), its own layout in a wide win
   `xcrun simctl spawn <id> defaults write dev.mosesgdev.jeff serverURL http://127.0.0.1:<port>`.
 - Not there yet: a project's own page and settings, Pencil marks, terminal.
 
+## The Mac's screen
+
+`Jeff/Remote/`: the MacBook's screen over macOS Screen Sharing (RFB 003.889, port 5900) and Tailscale; rules in `../DESIGN.md`
+§12 and `../PRODUCT.md` §6 "MacBook-Bildschirm". No package, no server part.
+
+- **Core:** `RFBClient` (connection, limits for hostile data; signs in only with Apple's type 33, RSA and AES), `Tailnet`
+  (tailnet address and `utun` route, checked again on the live connection before the first byte), `MacLogin` (keychain; never
+  prints), decoders, `TouchInterpreter`, `DisplaySplit` (finds the border of two screens by the black corner beside the smaller
+  one; two of the same size stay one picture). **UI:** `RemoteSession` (the states), `RemoteScreen`, canvas, keyboard, mouse.
+- **Apple Pencil:** `PencilStroke` (rules, tested) and `PencilInput`. All coalesced points go out. No pressure or tilt: RFB's pointer
+  event has a place and buttons only, a published description of Apple's extensions lists no other pointer input
+  (https://github.com/renegadelink/iShareScreen, `docs/apple_vnc_rfc.md`), and macOS 27's ScreensharingAgent names nothing of the kind.
+- **Sparsam:** thousands of colours and at most about five pictures a second, for a Tailscale relay.
+- **Tests:** `JeffTests/Remote`, all against `FakeMac` in the test process. `testTheWayToARealMac` is run by hand and never signs in.
+  A real login, Face ID and a real two-screen picture can only be tried with the Mac itself.
+- **Pictures without a Mac:** `-JeffOpenMenu mac` opens the sign-in, with `-JeffMacDemo YES` a made-up Mac with two screens (Debug only).
+
 ## Local configuration
 
 Everything that belongs to one person's setup stays out of the repo, in `ios/Local.xcconfig` (gitignored,
@@ -167,6 +184,7 @@ template `ios/Local.example.xcconfig`, included by `ios/Config/Base.xcconfig`):
 | Key | Used for |
 | --- | --- |
 | `JEFF_TAILNET_URL` | The iPhone's default server URL (`JeffTailnetURL` in Info.plist). Without it the build gets a placeholder. |
+| `JEFF_MAC_HOST`, `JEFF_MAC_USER` | The Mac's tailnet address and user name, filled in on "MacBook". Never the password. |
 | `DEVELOPMENT_TEAM` | The signing team for device and TestFlight builds. Empty by default (Simulator needs none). |
 | `JEFF_ASC_*`, `JEFF_DIST_CERT_*`, `JEFF_PROFILE_*` | TestFlight runbook values below (app id, API key, certificate, profile). Not used by the build. |
 

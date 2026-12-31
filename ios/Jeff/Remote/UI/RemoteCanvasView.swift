@@ -52,7 +52,7 @@ final class RemoteCanvasView: TouchSurfaceView {
     private var scale: CGFloat = 1
     private var offset: CGSize = .zero
     private var pointer: CGPoint = .zero
-    private var laidOutRemoteSize: CGSize = .zero
+    private var laidOutArea: CGRect = .zero
     private var laidOutBounds: CGSize = .zero
 
     private var pinchStartScale: CGFloat = 1
@@ -93,6 +93,8 @@ final class RemoteCanvasView: TouchSurfaceView {
         }
         onTouchDown = { [weak self] in self?.stopMotion() }
 
+        installPointer()
+        installPencil()
         controller.view = self
         session.onPicture = { [weak self] in self?.frameChanged() }
         session.onCursor = { [weak self] in self?.layoutPointer() }
@@ -104,7 +106,7 @@ final class RemoteCanvasView: TouchSurfaceView {
     /// At once, not with SwiftUI's next pass: iOS photographs the app for the switcher right after this.
     private func cover(_ on: Bool) {
         withoutAnimation { screenLayer.isHidden = on; pointerLayer.isHidden = on || session.picture == nil }
-        if on { stopMotion(); cancelTouches() }
+        if on { stopMotion(); cancelTouches(); dropPencil(at: ProcessInfo.processInfo.systemUptime); button(0) }
     }
 
     @available(*, unavailable)
@@ -138,8 +140,8 @@ final class RemoteCanvasView: TouchSurfaceView {
 
     private func frameChanged() {
         withoutAnimation { screenLayer.contents = session.picture?.image }
-        guard session.size != laidOutRemoteSize else { return }
-        laidOutRemoteSize = session.size
+        guard session.area != laidOutArea else { return }
+        laidOutArea = session.area
         pointer = CGPoint(x: session.size.width / 2, y: session.size.height / 2)
         setZoom(1, offset: .zero)
     }
@@ -385,6 +387,62 @@ final class RemoteCanvasView: TouchSurfaceView {
         layoutPointer()
         session.click(at: target, button: button)
         showRipple(at: pointerPosition, color: .white)
+    }
+
+    // MARK: Mouse and trackpad (UI/PointerInput.swift)
+
+    /// The Mac's pointer goes where this one is.
+    func point(at location: CGPoint) {
+        guard session.size.width > 0 else { return }
+        let r = screenRect
+        let p = CGPoint(x: min(max(location.x, r.minX), r.maxX - 0.5), y: min(max(location.y, r.minY), r.maxY - 0.5))
+        guard let target = remotePoint(at: p), target != pointer else { return }
+        pointer = target
+        layoutPointer()
+        session.move(to: pointer, buttons: heldButtons)
+    }
+
+    /// 0 lets go.
+    func button(_ b: UInt8, with held: [RemoteModifier] = []) {
+        guard b != heldButtons else { return }
+        stopMotion()
+        heldButtons = b
+        if b == 0 { session.release(at: pointer) } else { session.press(b, at: pointer, with: held) }
+    }
+
+    // MARK: Apple Pencil (UI/PencilInput.swift)
+
+    private var pencil = PencilStroke()
+    override func ignoresFingers(at time: TimeInterval) -> Bool { pencil.ignoresFingers(at: time) }
+
+    func pencilDown(at p: CGPoint, time: TimeInterval) {
+        // The palm often lands first: what it began is over, without a click.
+        cancelTouches()
+        // Beside the picture there is nothing to click.
+        guard remotePoint(at: p) != nil else { return }
+        carry(pencil.began(p, at: time))
+    }
+    func pencilWent(_ points: [CGPoint]) { carry(pencil.went(points)) }
+    func pencilUp(_ points: [CGPoint], time: TimeInterval) { carry(pencil.ended(points, at: time)) }
+    func dropPencil(at time: TimeInterval) { carry(pencil.cancelled(at: time)) }
+
+    private func carry(_ steps: [PencilStroke.Step]) {
+        for s in steps {
+            switch s {
+            case .press(let p): point(at: p); button(1)
+            case .move(let p): point(at: p)
+            case .release: button(0)
+            case .clicked: showRipple(at: pointerPosition, color: .white)
+            }
+        }
+    }
+
+    /// A right click where the Pencil hovers; an iPad that cannot tell takes the pointer's place. Not in the middle of a stroke.
+    func secondary(at location: CGPoint?) {
+        guard !pencil.down, heldButtons == 0, session.size.width > 0 else { return }
+        if let location { point(at: location) }
+        click(at: pointer, button: 4)
+        haptic.impactOccurred()
     }
 
     /// Slow movement is precise; a quick flick crosses the screen.

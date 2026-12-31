@@ -19,7 +19,32 @@ class TouchSurfaceView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    // A mouse or trackpad (UI/PointerInput.swift).
+    @objc dynamic func pointerPressed(_ t: UITouch, _ e: UIEvent?) {}
+    @objc dynamic func pointerMoved(_ t: UITouch) {}
+    @objc dynamic func pointerReleased(_ t: UITouch) {}
+    // The Apple Pencil (UI/PencilInput.swift).
+    @objc dynamic func pencilBegan(_ t: UITouch) {}
+    @objc dynamic func pencilMoved(_ t: UITouch, _ e: UIEvent?) {}
+    @objc dynamic func pencilEnded(_ t: UITouch, _ e: UIEvent?) {}
+    @objc dynamic func pencilCancelled(_ t: UITouch) {}
+    /// The hand that holds the Pencil lies on the glass: its touches are nobody's.
+    @objc dynamic func ignoresFingers(at time: TimeInterval) -> Bool { false }
+
+    private func fingers(_ all: Set<UITouch>, _ pointer: (UITouch) -> Void, pencil: (UITouch) -> Void) -> Set<UITouch> {
+        all.filter { t in
+            switch t.type {
+            case .indirectPointer: pointer(t); return false
+            case .pencil: pencil(t); return false
+            default: return true
+            }
+        }
+    }
+
+    override func touchesBegan(_ all: Set<UITouch>, with event: UIEvent?) {
+        let touches = fingers(all, { pointerPressed($0, event) }, pencil: { pencilBegan($0) })
+        // One that is not begun here stays unknown to the interpreter to its end.
+        guard !touches.isEmpty, !ignoresFingers(at: time(touches)) else { return }
         onTouchDown?()
         interpreter.scrollStrip = scrollStripWidth > 0
             ? CGRect(x: bounds.maxX - scrollStripWidth, y: 0, width: scrollStripWidth, height: bounds.height)
@@ -35,18 +60,23 @@ class TouchSurfaceView: UIView {
         }
     }
 
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    override func touchesMoved(_ all: Set<UITouch>, with event: UIEvent?) {
+        let touches = fingers(all, { pointerMoved($0) }, pencil: { pencilMoved($0, event) })
+        guard !touches.isEmpty else { return }
         report(interpreter.moved(points(touches), at: time(touches)))
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    override func touchesEnded(_ all: Set<UITouch>, with event: UIEvent?) {
+        let touches = fingers(all, { pointerReleased($0) }, pencil: { pencilEnded($0, event) })
+        guard !touches.isEmpty else { return }
         // Lifting can carry a last bit of movement.
         report(interpreter.moved(points(touches), at: time(touches)))
         report(interpreter.ended(touches.map(Self.id), at: time(touches)))
         if !interpreter.isWaitingForHold { holdTimer?.invalidate() }
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    override func touchesCancelled(_ all: Set<UITouch>, with event: UIEvent?) {
+        guard !fingers(all, { pointerReleased($0) }, pencil: { pencilCancelled($0) }).isEmpty else { return }
         holdTimer?.invalidate()
         report(interpreter.cancelled())
     }

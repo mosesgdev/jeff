@@ -62,7 +62,8 @@ SOFTWARE.
 ## DuoRemote
 
 The check that an address is reached through Tailscale (`Jeff/Remote/Core/Tailnet.swift`) follows
-https://github.com/yezzer/DuoRemote (`CredentialPolicy.swift`). License:
+https://github.com/yezzer/DuoRemote (`CredentialPolicy.swift`), mouse and
+trackpad input (`Jeff/Remote/UI/PointerInput.swift`) its pointer handling. License:
 
 ```
 MIT License

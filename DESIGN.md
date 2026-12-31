@@ -1510,6 +1510,30 @@ iPhone's layout unchanged. Drafts: `jeff-ipad-vorlage/sessions-tabs-oben-*`. Vie
 - **Keyboard:** ⌘N Neue Session, ⌘F search, ⌘1 to ⌘6 the tabs, ⌘↩ sends, Esc closes the pane. Holding ⌘ lists them.
 - Not there yet: a project's own page and settings, Pencil marks, terminal, WhatsApp.
 
+### MacBook-Bildschirm (iPhone and iPad, Alex, 31 Dec 2026)
+
+The Mac's own screen, to see and to control, like Jump Desktop. `ios/Jeff/Remote/`. Entry: "MacBook" in the iPhone's
+Seitenleiste, "MacBook-Bildschirm" in the Einstellungen (iPad: Alex's face). It covers the whole window.
+
+- **Sign-in:** a plain form in the reading column: address, user, password, "Auf diesem iPhone merken" (off), one button at
+  the foot. A failure stands on top of the form in words that say what to do, never a code.
+- **The desk is black and always dark**, whatever the app's theme: next to the Mac's picture any other ground would be read
+  as part of it. The bar stands beside the picture and never on it (the Mac's menu bar is there): on top, on an iPhone
+  held sideways at the left edge. Trennen, Ganzer Bildschirm (only when zoomed), Tastatur, "…". Nothing else floats.
+- **"…":** Bildschirm (Alle, Links, Rechts; only when two can be told apart), Trackpad, Sparsam, Text einfügen, Mac
+  entsperren, Bild neu laden, Gesten. The gestures are explained there and not over the picture.
+- **Keys the touch keyboard lacks** (⌘ ⌥ ⌃ ⇧ Esc Tab, arrows, ⌦, ↩) are one row over the keyboard, 44 pt each. A modifier
+  counts for the next key or click (filled), a second tap holds it (underlined).
+- **Apple Pencil (iPad):** the tip is the left button exactly where it is, in both modes; the fingers go on moving, zooming and
+  scrolling. Hovering moves the pointer, a double tap or squeeze is a right click (unless the Pencil's setting in iPadOS is off).
+  While the tip is down and 0.4 s after, touches of the hand count for nothing. Under 3 pt a tap stays a click.
+- **Gone is black:** in the app switcher and in the background the picture is covered at once, without a fade.
+- **Motion:** keys and buttons give way to 0.96, the keyboard symbol changes in place, "Ganzer Bildschirm" grows out of its
+  place; with Reduce Motion they only fade. The picture itself never animates.
+- The iPhone turns sideways only here.
+- **No counterpart on the web or in the Mac app:** the Mac app runs on the very Mac that is shown, and a browser cannot
+  open the raw connection; it would need a relay through Jeff's server, which this must never go through.
+
 ## Apple Watch (`ios/JeffWatch`, Alex 22 Dec 2026)
 
 Black, the dark values of `Theme.swift` (`ios/JeffWatch/Views/WatchTheme.swift`), German, big tap targets (44pt

@@ -67,6 +67,8 @@ enum HardwareKey {
         return (held, RemoteKey.character(scalar))
     }
 
+    static func isArrow(_ k: UInt32) -> Bool { (RemoteKey.left...RemoteKey.down).contains(k) }
+
     private static let special: [UIKeyboardHIDUsage: UInt32] = {
         var keys: [UIKeyboardHIDUsage: UInt32] = [
             .keyboardEscape: RemoteKey.escape,
@@ -125,6 +127,7 @@ final class CaptureTextField: UITextField {
     }
 
     override func resignFirstResponder() -> Bool {
+        letGo()
         let went = super.resignFirstResponder()
         if went, keyboardRequested, window != nil, UIApplication.shared.applicationState == .active { onEnd?() }
         return went
@@ -186,9 +189,37 @@ final class CaptureTextField: UITextField {
         for press in presses {
             guard let key = press.key, let (modifiers, keysym) = HardwareKey.translate(key) else { continue }
             onHardwareKey?(modifiers, keysym)
+            holdDown(key.keyCode, modifiers, keysym)
             unhandled.remove(press)
         }
         if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
+    }
+
+    // iPadOS repeats letters by itself, but not the keys handled here.
+    private var held: UIKeyboardHIDUsage?
+    private var repeater: Timer?
+    private func holdDown(_ code: UIKeyboardHIDUsage, _ m: [RemoteModifier], _ k: UInt32) {
+        letGo()
+        guard k != RemoteKey.escape, !m.contains(.command) || HardwareKey.isArrow(k) else { return }
+        held = code
+        repeater = .scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.repeater = .scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.onHardwareKey?(m, k) }
+                }
+            }
+        }
+    }
+    func letGo() { held = nil; repeater?.invalidate(); repeater = nil }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.key?.keyCode == held }) { letGo() }
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        letGo()
+        super.pressesCancelled(presses, with: event)
     }
 
     override func insertText(_ text: String) {

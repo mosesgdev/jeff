@@ -157,6 +157,15 @@ Overlays         Fokus (on a Ding), Aussehen sheet, Jeff panel, menus, toasts
   Kalender, then the Bereiche with their projects and coordinators, the sessions, search, Profil) or in the field's plus (files, Bereich,
   commands, voice). Zusagen, Termine, Fokuszeit and "Wie war dein Tag?" are behind "Heute", by the web's rules
   (`Core/Tag.swift` = `web/src/lib/heute.ts`; change both together). The iPad's tab "Jeff" is the same page. `DESIGN.md` §12.
+- **MacBook-Bildschirm (Alex, 31 Dec; iPhone and iPad only):** Alex sees and controls his MacBook from the app, through macOS's own
+  Bildschirmfreigabe; nothing of Jeff runs on the Mac for it. The device talks to the Mac directly, only through Tailscale, never
+  through Jeff's server. The app refuses every address outside the tailnet. The password goes only to the Mac; it is kept only if Alex
+  asks, in this device's keychain behind Face ID or Touch ID, without sync. In the background the picture is covered and the
+  connection ends; back within 5 minutes it returns by itself, later Alex signs in again. "Text einfügen" types the text
+  (over 200 characters or with line breaks only after a question, at most 10,000). "Mac entsperren" types his password and always asks
+  first, since it lands in whatever field is active on the Mac. The Mac must be awake and logged in once after a restart (FileVault).
+  With the Apple Pencil Alex clicks and draws at the exact place, but as with a mouse: Screen Sharing gets a place and a button,
+  no pressure and no tilt, and Jeff says so instead of faking it. Not on the web or in the Mac app (why: `DESIGN.md` §12 "MacBook-Bildschirm").
 - Channels and agents sit at the top, modules and plugins at the bottom. Hermes profiles do not
   appear in the rail; they live under Mehr → Agenten.
 - Fokus and floating panels never overlap: opening one closes the other.

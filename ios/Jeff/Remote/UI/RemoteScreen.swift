@@ -1,14 +1,25 @@
 // "MacBook": the Mac's own screen on the iPad and iPhone, over its built-in Screen Sharing and Tailscale (DESIGN.md §12
 // "MacBook-Bildschirm"). First the sign-in, then the picture with a bar beside it that never lies on the Mac's menu bar.
+import GameController
 import SwiftUI
 
 struct RemoteScreen: View {
   @Environment(\.dismiss) private var dismiss
   @State private var session: RemoteSession
+  @Environment(\.colorScheme) private var scheme
+  /// The app's own look. Going back to "no wish" would leave the sign-in dark after the desk, so it is named.
+  @State private var own: ColorScheme?
   init(session: RemoteSession? = nil) { _session = State(initialValue: session ?? RemoteSession()) }
   var body: some View {
     Group { if session.open { RemoteDesk(session: session) } else { RemoteSignIn(session: session) { dismiss() } } }
-      .onAppear { RemoteTurn.set(true) }
+      .preferredColorScheme(session.open ? .dark : own)
+      .onAppear {
+        RemoteTurn.set(true)
+        if !session.open { own = scheme }
+        #if DEBUG
+        if RemoteSession.demoWanted { session.demoDesk() }
+        #endif
+      }
       .onDisappear { session.disconnect(); RemoteTurn.set(false) }
       .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in session.cover(true) }
       .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in session.leave() }
@@ -69,7 +80,7 @@ private struct RemoteSignIn: View {
           }
         }
       }
-      .scrollContentBackground(.hidden).background(T.ground)
+      .scrollContentBackground(.hidden).frame(maxWidth: T.readWidth).frame(maxWidth: .infinity).background(T.ground)
       .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .bottom, spacing: 0) { foot }
       .navigationTitle("MacBook").navigationBarTitleDisplayMode(.inline)
@@ -130,7 +141,13 @@ struct RemoteDesk: View {
   @State private var canvas = CanvasController()
   @State private var typing = false
   @State private var help = false
+  @State private var ask: Ask?
+  @State private var showAsk = false
+  /// The whole picture is a trackpad that moves the Mac's pointer; else a tap lands under the finger. Kept on this device.
+  @AppStorage("macScreenTrackpad") private var trackpad = false
+  private enum Ask { case unlock, paste(String) }
   @Environment(\.verticalSizeClass) private var high
+  @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
     // On a phone held sideways the bar stands at the side, where the Mac's wide picture leaves room anyway.
@@ -139,7 +156,7 @@ struct RemoteDesk: View {
     layout {
       bar(side)
       VStack(spacing: 0) {
-        RemoteCanvas(session: session, controller: canvas)
+        RemoteCanvas(session: session, controller: canvas, mode: trackpad ? .trackpad : .touch)
           .overlay { cover }
           .clipped()
         if typing { RemoteKeyRow(session: session) { typing = false } }
@@ -148,13 +165,38 @@ struct RemoteDesk: View {
     }
     .background(Color.black.ignoresSafeArea())
     .environment(\.colorScheme, .dark)
-    .preferredColorScheme(.dark)
     .persistentSystemOverlays(.hidden)
     .defersSystemGestures(on: .bottom)
-    .sheet(isPresented: $help) { RemoteHelp() }
+    .sheet(isPresented: $help) { RemoteHelp(trackpad: trackpad) }
+    // With a keyboard attached he types at once.
+    .onAppear { if GCKeyboard.coalesced != nil { typing = true } }
+    .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in typing = true }
+    .alert(askTitle, isPresented: $showAsk, presenting: ask) { a in
+      switch a {
+      case .unlock: Button("Passwort tippen") { session.unlock() }
+      case .paste(let t): Button("Tippen") { session.paste(t) }
+      }
+      Button("Abbrechen", role: .cancel) {}
+    } message: { a in
+      switch a {
+      case .unlock: Text("Nur am Sperrbildschirm. Jeff tippt dein Mac-Passwort in das Feld, das am Mac gerade aktiv ist, und drückt den Zeilenschalter.")
+      case .paste(let t): Text(Self.pasteNote(t))
+      }
+    }
     .alert("Passwort nicht gemerkt", isPresented: $session.keepFailed) { Button("Schließen", role: .cancel) {} } message: {
       Text("Dafür braucht dieses \(Device.kind) einen Code und Face ID oder Touch ID.")
     }
+  }
+
+  private var askTitle: String { if case .unlock = ask { "Mac entsperren?" } else { "Text am Mac tippen?" } }
+  static func pasteNote(_ t: String) -> String {
+    let cut = t.count > RemoteSession.most ? " Nur die ersten 10.000 kommen an." : ""
+    return "\(t.count.formatted(.number.locale(Locale(identifier: "de")))) Zeichen in das Feld, das am Mac gerade aktiv ist. Zeilenumbrüche tippt Jeff mit Umschalt und Zeilenschalter.\(cut)"
+  }
+  /// Short text at once; long text or lines first a question, since it goes wherever the Mac's cursor is.
+  private func paste() {
+    guard let t = UIPasteboard.general.string, !t.isEmpty else { return }
+    if t.count > 200 || t.contains(where: \.isNewline) { ask = .paste(t); showAsk = true } else { session.paste(t) }
   }
 
   private func bar(_ side: Bool) -> some View {
@@ -166,15 +208,31 @@ struct RemoteDesk: View {
       .buttonStyle(DeskLeave(side: side)).accessibilityLabel("Trennen").accessibilityIdentifier("macLeave")
       .windowButtons()
       Spacer(minLength: 0)
-      if canvas.isZoomed { RoundButton(icon: "arrow.down.right.and.arrow.up.left", label: "Ganzer Bildschirm") { canvas.toggleZoom() } }
+      if canvas.isZoomed { RoundButton(icon: "arrow.down.right.and.arrow.up.left", label: "Ganzer Bildschirm") { canvas.toggleZoom() }.transition(still ? .opacity : .scale(scale: 0.25).combined(with: .opacity)) }
       RoundButton(icon: typing ? "keyboard.chevron.compact.down" : "keyboard", label: typing ? "Tastatur ausblenden" : "Tastatur") { typing.toggle() }
+        .contentTransition(still ? .opacity : .symbolEffect(.replace))
         .accessibilityIdentifier("macKeyboard")
       Menu {
+        if !session.screens.isEmpty {
+          Picker("Bildschirm", selection: Binding(get: { session.chosen?.name ?? "" }, set: { n in session.choose(session.screens.first { $0.name == n }) })) {
+            Label("Alle Bildschirme", systemImage: "rectangle.split.2x1").tag("")
+            ForEach(session.screens, id: \.name) { Label($0.name, systemImage: "display").tag($0.name) }
+          }
+        }
+        Section {
+          Toggle("Trackpad", systemImage: "rectangle.and.hand.point.up.left", isOn: $trackpad)
+          Toggle("Sparsam", systemImage: "tortoise", isOn: Binding(get: { session.low }, set: { session.setLow($0) }))
+        }
+        Section {
+          Button("Text einfügen", systemImage: "doc.on.clipboard", action: paste)
+          Button("Mac entsperren", systemImage: "lock.open") { ask = .unlock; showAsk = true }
+        }
         Button("Bild neu laden", systemImage: "arrow.clockwise") { session.refresh() }
         Button("Gesten", systemImage: "hand.tap") { help = true }
       } label: { RoundIcon(icon: "ellipsis") }
       .accessibilityLabel("Mehr")
     }
+    .animation(.snappy(duration: 0.2), value: canvas.isZoomed).animation(.snappy(duration: 0.2), value: typing)
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(.horizontal, side ? T.s2 : T.pad).padding(.vertical, side ? T.s2 : T.s1)
   }
@@ -236,28 +294,41 @@ struct RemoteKeyRow: View {
 
 private struct KeyCap: ButtonStyle {
   var on = false
+  @Environment(\.accessibilityReduceMotion) private var still
   func makeBody(configuration c: Configuration) -> some View {
     c.label.font(.body.weight(.medium)).foregroundStyle(on ? T.onInk : T.ink)
       .padding(.horizontal, T.padCtl).frame(minWidth: T.round, minHeight: T.round)
       .background(on ? T.ink : T.chip, in: RoundedRectangle(cornerRadius: T.cardRadius, style: .continuous))
-      .opacity(c.isPressed ? 0.6 : 1)
+      .opacity(c.isPressed ? 0.7 : 1).scaleEffect(c.isPressed && !still ? 0.96 : 1)
+      .animation(.snappy(duration: 0.15), value: c.isPressed)
       .contentShape(Rectangle())
   }
 }
 
 private struct RemoteHelp: View {
   @Environment(\.dismiss) private var dismiss
-  private let rows = [
+  let trackpad: Bool
+  private var rows: [(String, String)] { (trackpad ? Self.pad : Self.touch) + (Device.kind == "iPad" ? Self.pencil : []) }
+  private static let pencil = [("Apple Pencil", "Tippen klickt, Ziehen zieht genau an der Spitze. Doppeltippen oder Drücken am Stift ist ein Rechtsklick. Druck und Neigung kommen am Mac nicht an.")]
+  private static let pad = [
+    ("Zeiger", "Mit einem Finger irgendwo wischen"), ("Klick", "Tippen"), ("Rechtsklick", "Mit zwei Fingern tippen"),
+    ("Ziehen", "Halten, dann bewegen"), ("Scrollen", "Mit zwei Fingern wischen"), ("Zoomen", "Zwei Finger auseinander"),
+    ("Mission Control", "Drei Finger nach oben"),
+  ]
+  private static let touch = [
     ("Klick", "Tippen"), ("Doppelklick", "Zweimal tippen"), ("Rechtsklick", "Halten und loslassen, oder mit zwei Fingern tippen"),
     ("Ziehen", "Halten, dann bewegen"), ("Scrollen", "Mit einem oder zwei Fingern wischen"), ("Zoomen", "Zwei Finger auseinander"),
     ("Verschieben", "Gezoomt mit einem Finger wischen"), ("Mission Control", "Drei Finger nach oben"),
   ]
   var body: some View {
     NavigationStack {
-      List(rows, id: \.0) { r in LabeledContent(r.0) { Text(r.1).multilineTextAlignment(.trailing) } }
+      List(rows, id: \.0) { r in
+        VStack(alignment: .leading, spacing: T.s1) { Text(r.0).foregroundStyle(T.ink); Text(r.1).font(T.ui).foregroundStyle(T.ink2) }
+          .accessibilityElement(children: .combine)
+      }
         .navigationTitle("Gesten").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Schließen") { dismiss() } } }
     }
-    .presentationDetents([.medium, .large])
+    .presentationDetents([.medium, .large]).presentationBackground(T.ground)
   }
 }

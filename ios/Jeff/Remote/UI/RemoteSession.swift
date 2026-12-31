@@ -1,6 +1,7 @@
 // The Mac's screen on this device: connecting, coming back after a dropped network, input. The parts for modifiers, clicks
 // and scrolling follow PinchDesk (MIT, © 2026 PinchDesk contributors). See ios/THIRD_PARTY_NOTICES.md.
 import CoreGraphics
+import Foundation
 import Observation
 import UIKit
 
@@ -38,7 +39,15 @@ final class RemoteSession {
   /// How long the login is kept in memory while the app is in the background.
   static let away: TimeInterval = 5 * 60
 
-  var size: CGSize { picture?.size ?? .zero }
+  /// The part of the Mac's picture that is shown: everything, or one of its screens.
+  @ObservationIgnored private(set) var area: CGRect = .zero
+  var size: CGSize { area.size }
+  /// The Mac's screens, when they can be told apart (Core/DisplaySplit.swift).
+  private(set) var screens: [DisplaySplit.Screen] = []
+  private(set) var chosen: DisplaySplit.Screen?
+  /// Fewer colours and fewer pictures, for a slow way (a Tailscale relay). Kept on this device.
+  private(set) var low = UserDefaults.standard.bool(forKey: "macScreenLow")
+  @ObservationIgnored private var typing: Task<Void, Never>?
   /// The Mac's screen is there, or comes back.
   var open: Bool { was && [.connected, .again, .connecting, .signingIn].contains(phase) }
   var busy: Bool { [.connecting, .signingIn, .again].contains(phase) }
@@ -61,7 +70,8 @@ final class RemoteSession {
     hangUp()
     work?.cancel(); work = nil
     was = false; tries = 0; left = nil
-    picture = nil; cursor = nil; hasPicture = false
+    typing?.cancel(); typing = nil
+    picture = nil; cursor = nil; hasPicture = false; area = .zero; screens = []; chosen = nil
     modifiers = StickyModifiers()
     onPicture?()
     UIApplication.shared.isIdleTimerDisabled = false
@@ -90,20 +100,49 @@ final class RemoteSession {
   private func begin(_ address: String, _ login: MacLogin) {
     // A client that was replaced may still have something on its way.
     let mine = Mark()
-    let c = RFBClient(address: address, port: port,
+    let c = RFBClient(address: address, port: port, lowData: low, area: chosen?.area,
       onEvent: { [weak self] e in if let self, mine.is(self.client) { self.handle(e) } },
       onPicture: { [weak self] p in
         guard let self, mine.is(self.client) else { return }
-        self.picture = p
+        self.show(p)
         if !self.hasPicture { self.hasPicture = true }
         self.onPicture?()
       },
-      onCursor: { [weak self] c in if let self, mine.is(self.client) { self.cursor = c; self.onCursor?() } })
+      onCursor: { [weak self] c in if let self, mine.is(self.client) { self.cursor = c; self.onCursor?() } },
+      onScreens: { [weak self] s in if let self, mine.is(self.client), self.chosen == nil { self.screens = s } })
     mine.client = c
     client = c
     c.start(login)
   }
   @MainActor private final class Mark { weak var client: RFBClient?; func `is`(_ c: RFBClient?) -> Bool { c != nil && c === client } }
+
+  private func show(_ p: RFBClient.Picture) {
+    let whole = CGRect(origin: .zero, size: p.size)
+    // A screen was plugged in or out: the one he chose may be gone.
+    if chosen != nil, whole != screensOf { chosen = nil; screens = []; client?.show(nil) }
+    screensOf = whole
+    if let c = chosen, let part = p.image.cropping(to: c.area) {
+      picture = RFBClient.Picture(image: part, size: c.area.size); area = c.area
+    } else { picture = p; area = whole }
+  }
+  @ObservationIgnored private var screensOf: CGRect = .zero
+
+  /// One screen or, with nil, all of them. Only that part is asked for from now on.
+  func choose(_ s: DisplaySplit.Screen?) {
+    guard chosen != s else { return }
+    chosen = s
+    client?.show(s?.area)
+    #if DEBUG
+    if client == nil, let demoWhole { show(demoWhole); onPicture?() }
+    #endif
+  }
+
+  func setLow(_ on: Bool) {
+    guard low != on else { return }
+    low = on; UserDefaults.standard.set(on, forKey: "macScreenLow")
+    // Colours are agreed on at the start of a connection.
+    if was, login != nil, left == nil { phase = .again; tries = 0; dial() }
+  }
 
   private func handle(_ e: RFBClient.Event) {
     switch e {
@@ -140,6 +179,7 @@ final class RemoteSession {
     left = .now
     work?.cancel(); work = nil
     hangUp()
+    typing?.cancel(); typing = nil
     picture = nil; hasPicture = false; onPicture?()
     modifiers = StickyModifiers()
     phase = was ? .again : .connecting
@@ -155,7 +195,7 @@ final class RemoteSession {
   // MARK: Input
 
   private func wire(_ p: CGPoint) -> (UInt16, UInt16) {
-    (UInt16(min(max(p.x, 0), max(size.width - 1, 0))), UInt16(min(max(p.y, 0), max(size.height - 1, 0))))
+    (UInt16(area.minX + min(max(p.x, 0), max(size.width - 1, 0))), UInt16(area.minY + min(max(p.y, 0), max(size.height - 1, 0))))
   }
 
   func move(to p: CGPoint, buttons: UInt8 = 0) {
@@ -169,15 +209,18 @@ final class RemoteSession {
   }
 
   /// A drag's button goes down with the modifiers that are on, and they are let go with it.
-  func press(_ buttons: UInt8, at p: CGPoint) {
-    for m in modifiers.active { client?.sendKey(m.keysym, down: true) }
+  func press(_ buttons: UInt8, at p: CGPoint, with held: [RemoteModifier] = []) {
+    pressed = RemoteModifier.allCases.filter { held.contains($0) || modifiers[$0] != .off }
+    for m in pressed { client?.sendKey(m.keysym, down: true) }
     move(to: p, buttons: buttons)
   }
   func release(at p: CGPoint) {
     move(to: p)
-    for m in modifiers.active.reversed() { client?.sendKey(m.keysym, down: false) }
+    for m in pressed.reversed() { client?.sendKey(m.keysym, down: false) }
+    pressed = []
     modifiers.consume()
   }
+  @ObservationIgnored private var pressed: [RemoteModifier] = []
 
   func scroll(_ s: RemoteScroll, at p: CGPoint) {
     let (x, y) = wire(p)
@@ -200,6 +243,40 @@ final class RemoteSession {
     modifiers.consume()
   }
 
+  /// Text from this device, typed: the Mac takes no clipboard from others than Apple. A line break is Shift-Return, so a
+  /// chat does not send half of it. Slowly enough that the Mac loses none.
+  static let most = 10_000
+  func paste(_ text: String) {
+    let clean = text.replacingOccurrences(of: "\r\n", with: "\n").precomposedStringWithCanonicalMapping.prefix(Self.most)
+    typing?.cancel()
+    typing = Task { [weak self] in
+      for (i, c) in clean.unicodeScalars.enumerated() {
+        guard !Task.isCancelled, let self, self.phase == .connected else { return }
+        switch c {
+        case "\n": self.key(RemoteKey.returnKey, with: [.shift])
+        case "\t": self.key(RemoteKey.tab)
+        default: if c.value >= 32 { self.key(RemoteKey.character(c)) }
+        }
+        if i % 8 == 7 { try? await Task.sleep(for: .milliseconds(16)) }
+      }
+    }
+  }
+
+  /// At the Mac's lock screen: his password into its field, then Return. Only on his tap (it types where the cursor is).
+  func unlock() {
+    guard let login, phase == .connected else { return }
+    typing?.cancel()
+    modifiers = StickyModifiers()
+    typing = Task { [weak self] in
+      // The first key wakes the screen and brings the field; it types nothing.
+      self?.key(RemoteKey.escape)
+      try? await Task.sleep(for: .seconds(1.2))
+      guard !Task.isCancelled, let self, self.phase == .connected, self.login == login else { return }
+      for c in login.password.precomposedStringWithCanonicalMapping.unicodeScalars { self.key(RemoteKey.character(c)) }
+      self.key(RemoteKey.returnKey)
+    }
+  }
+
   func tap(_ m: RemoteModifier) { modifiers.tap(m) }
   func refresh() { client?.refresh() }
 
@@ -211,9 +288,11 @@ final class RemoteSession {
   }
 
   #if DEBUG
+  @ObservationIgnored private var demoWhole: RFBClient.Picture?
   /// Pictures of the screens without a Mac.
-  func demo(_ p: Phase, _ picture: RFBClient.Picture?) {
-    self.picture = picture; hasPicture = picture != nil; was = picture != nil; phase = p; onPicture?()
+  func demo(_ p: Phase, _ picture: RFBClient.Picture?, screens: [DisplaySplit.Screen] = []) {
+    self.screens = screens; screensOf = CGRect(origin: .zero, size: picture?.size ?? .zero)
+    demoWhole = picture; self.picture = picture; area = CGRect(origin: .zero, size: picture?.size ?? .zero); hasPicture = picture != nil; was = picture != nil; phase = p; onPicture?()
   }
   #endif
 }
